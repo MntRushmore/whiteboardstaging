@@ -31,6 +31,13 @@ const BARE_NUMBER = /^\s*=?\s*-?\s*(?:\d+(?:\.\d+)?|\\frac\s*\{\s*\d+\s*\}\s*\{\
  * under `x + 41^{\circ} = 90^{\circ}`: a lone angle was left unmarked — the real-ink bench). Only ever ticked (`judgeLine`).
  */
 const BARE_VALUE = /^\s*=?\s*-?\s*(?:\d+(?:\.\d+)?(?:\s*\^\s*\{?\s*\\circ\s*\}?|\s*°)?|\\frac\s*\{\s*\d+\s*\}\s*\{\s*\d+\s*\}|\d+\s*\/\s*\d+)\s*$/;
+/**
+ * One closed value written as a single term with its coefficient: `5\sqrt{2}`, `25\sqrt{2}`, `3\pi`. No
+ * letter, no `+ − × ÷`: a value, not a side calculation. Under a closed expression it is the claim of
+ * that expression's value (`judgeLine`), as `= 5\sqrt{2}` is: `25\sqrt{2}` under `\sqrt{25 \times 2}` was
+ * left unmarked (the harder-work bench, 2026-11-28). A lone `\sqrt{2}` (a factor noted down) is not one.
+ */
+const CLOSED_TERM = /^\s*=?\s*-?\s*\d+\s*(?:\\sqrt\s*\{\s*\d+\s*\}|\\pi(?![a-zA-Z]))\s*$/;
 /** The same, as the last side of a line (`7 + 5 = 12`'s `12`): the line ends in the answer. */
 const PLAIN_NUMBER = /^\s*-?\s*(?:\d+(?:\.\d+)?|\\frac\s*\{\s*\d+\s*\}\s*\{\s*\d+\s*\}|\d+\s*\/\s*\d+)\s*$/;
 
@@ -223,6 +230,10 @@ export function judgeLine(engine: LiveEngine, latex: string, input: WorkInput): 
       if (answer.verdict === "ok" || answer.verdict === "mismatch") a = { ...answer, bareAnswer: true };
     }
     if (a.verdict === "ok" && !a.solved && PLAIN_NUMBER.test(lastSide(latex))) a = { ...a, solved: true };
+  } else if (a.verdict === "none" && !input.given && ctx.previous?.kind === "expression" && CLOSED_TERM.test(latex)) {
+    // a single closed value under a closed expression claims its value (`CLOSED_TERM`): judged as `= 5\sqrt{2}`
+    const answer = engine.analyzeLine(`= ${withoutRelation(latex)}`, ctx);
+    if (answer.verdict === "ok" || answer.verdict === "mismatch") a = { ...answer, bareAnswer: true };
   } else if (a.verdict === "none" && !input.given && BARE_VALUE.test(latex)) {
     // a lone number under an equation in one letter, when it is that letter's value, is the answer
     // (`12` under `x/2 - 5 = 1`, `2` after `y = -6 + 8`: children write it without `x =`). Only a

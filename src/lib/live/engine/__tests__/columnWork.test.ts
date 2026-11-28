@@ -52,6 +52,19 @@ describe("which problems are arithmetic", () => {
   });
 });
 
+describe("a single closed value under a closed expression (the harder-work bench)", () => {
+  it("is the claim of its value: `25\\sqrt{2}` under `\\sqrt{25 \\times 2}` is ringed, `5\\sqrt{2}` ticked", () => {
+    expect(marks({ lines: ["\\sqrt{50}", "\\sqrt{25 \\times 2}", "25\\sqrt{2}"] })[2]).toBe("mismatch");
+    expect(marks({ lines: ["\\sqrt{50}", "\\sqrt{25 \\times 2}", "5\\sqrt{2}"] })[2]).toMatch(/^ok/);
+    expect(marks({ lines: ["\\sqrt{12}", "3\\sqrt{2}"] })[1]).toBe("mismatch");
+    expect(marks({ lines: ["\\pi \\times 3", "3\\pi"] })[1]).toMatch(/^ok/);
+  });
+  it("…but a lone factor or a side calculation is not a claim", () => {
+    expect(marks({ lines: ["\\sqrt{50}", "\\sqrt{2}"] })[1]).toBe("none");
+    expect(marks({ lines: ["\\sqrt{50}", "25 \\times 2"] })[1]).not.toBe("mismatch");
+  });
+});
+
 describe("a young student's column, judged against the problem", () => {
   it("18 × 7 in side calculations: ticks, and solved only by the answer", () => {
     expect(marks({ problem: ["18 \\times 7"], lines: ["10 \\times 7 = 70", "8 \\times 7 = 56", "70 + 56 = 126"] })).toEqual(["ok", "ok", "ok+solved"]);
