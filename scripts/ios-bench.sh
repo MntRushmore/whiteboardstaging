@@ -49,7 +49,8 @@ if [ "$MODE" = server ]; then
   if [ "$SERVER" = local ]; then
     PORT=${PORT:-3971}
     export TEST_RUNNER_AGATHON_API_URL=http://localhost:$PORT
-    export TEST_RUNNER_SUPABASE_URL=http://127.0.0.1:54321
+    # the local Supabase API (another app may hold 54321: set api.port and SUPA_PORT, as ios-integration-qa.sh does)
+    export TEST_RUNNER_SUPABASE_URL=http://127.0.0.1:${SUPA_PORT:-54321}
     export TEST_RUNNER_SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-$(cd "$ROOT" && npx supabase status -o env 2>/dev/null | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')}
     export TEST_RUNNER_AGATHON_BENCH_EMAIL=${BENCH_EMAIL:-training-admin@example.com}
     export TEST_RUNNER_AGATHON_BENCH_PASSWORD=${BENCH_PASSWORD:-password123}

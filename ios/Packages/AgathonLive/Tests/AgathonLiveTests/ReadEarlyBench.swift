@@ -27,6 +27,8 @@ struct ReadEarlyBench {
         var early: Bool
         var hover = false
         var delay: Double?
+        /// hold lines that stop part-way (`LiveLoop.holdsUnfinished`); off: every pause reads the half line
+        var hold = true
     }
 
     struct ChainResult {
@@ -51,6 +53,7 @@ struct ReadEarlyBench {
         var configs: [Config] = []
         for pace in [KidPace.typical, .brisk, .slow] {
             configs.append(Config(name: "gate only", pace: pace, early: false))
+            configs.append(Config(name: "early, no hold", pace: pace, early: true, hold: false))
             configs.append(Config(name: "early", pace: pace, early: true))
             configs.append(Config(name: "early + hover", pace: pace, early: true, hover: true))
         }
@@ -100,6 +103,7 @@ struct ReadEarlyBench {
                             settings: LiveSettings(enabled: true, mode: .feedback, auto: true, checking: .asIGo), brain: brain,
                             background: TestBrain.background, scheduler: MainScheduler(), connectivity: ManualConnectivity())
         loop.readsEarly = config.early
+        loop.holdsUnfinished = config.hold
         loop.earlyDelayOverride = config.delay
         let origins = chain.indices.map { Vec2(200, 120 + Double($0) * 110) }
         if real == nil {

@@ -231,6 +231,20 @@ describe("clusterLines — what a line of handwriting really is", () => {
   };
   const glyph = (x: number, y = 100, h = 20) => stroke([x, y], [x + 12, y + h]);
 
+  // `x^{6}` alone on a line (the harder-work bench, 2026-11-28): the 6 is taller than the x, and the
+  // line's median is the x itself, so only `joinLoneExponents` keeps it on its line
+  const x = () => [stroke([298, 805], [319, 827]), stroke([319, 805], [298, 827])];
+  it("a lone power answer's exponent, written after its base, stays on its line", () => {
+    const ink = [...x(), stroke([346, 777], [328, 790], [346, 806])];
+    expect(clusterLines(ink)).toHaveLength(1);
+  });
+
+  it("…but a short line written above before it, in the same place, is a line of its own", () => {
+    // a lone answer `12` written first, then the next line's `2x` under it and to its left
+    const ink = [stroke([330, 777], [330, 806]), stroke([336, 777], [346, 790], [336, 806], [347, 806]), stroke([262, 805], [282, 827]), ...x()];
+    expect(clusterLines(ink)).toHaveLength(2);
+  });
+
   it("the dot of a question mark belongs to it (`x = ?` is one line)", () => {
     const ink = [glyph(0), stroke([30, 108], [44, 108]), stroke([30, 114], [44, 114]), stroke([60, 100], [68, 104], [64, 114]), stroke([64, 124], [64, 125])];
     expect(clusterLines(ink)).toHaveLength(1);

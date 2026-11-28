@@ -110,8 +110,9 @@ enum LineShape {
     }
 
     /// The rightmost `=` on the line: two bars of about the same width, one above the other. Its box.
-    static func equalsSign(_ boxes: [BrainRect]) -> BrainRect? {
-        let glyph = glyphHeight(boxes)
+    /// `glyph`: the line's glyph height, when `boxes` are only part of the line (its last glyph).
+    static func equalsSign(_ boxes: [BrainRect], glyph lineGlyph: Double? = nil) -> BrainRect? {
+        let glyph = lineGlyph ?? glyphHeight(boxes)
         let bars = boxes.filter { isBar($0, glyph: glyph) }
         var best: BrainRect?
         for i in bars.indices {
@@ -143,5 +144,49 @@ enum LineShape {
             return answerAfterEquals && last.intersects(eq.expanded(1))
         }
         return last.x >= eq.maxX - 0.15 * glyph
+    }
+
+    /// The line stops part-way: its last glyph is an operator with nothing after it (`3 +`, `2x -`,
+    /// the first bar of an `=`) or, when no answer is wanted after it, a bare `=` (`36 + 2 =`). A read
+    /// of it now is a read of half a line, and the kid's next glyph makes it a read wasted: the loop
+    /// holds it (`LiveLoop.unfinishedLines`) until the kid writes on, stops, or asks.
+    ///
+    /// Only the plain shapes: the operator is the line's rightmost glyph (the strokes over its
+    /// rightmost stroke), everything else on the line is to its left and is more than bars (not a
+    /// fraction's parts over a bar, not the rule under a stacked sum), and a minus is no wider than a
+    /// glyph or so. Anything else is read at the gate as before.
+    static func endsMidExpression(_ boxes: [BrainRect], answerAfterEquals: Bool) -> Bool {
+        guard boxes.count >= 2, let rightmost = boxes.max(by: { $0.maxX < $1.maxX }) else { return false }
+        let glyph = glyphHeight(boxes)
+        let slack = 0.1 * glyph
+        func centre(_ b: BrainRect) -> Double { b.x + b.w / 2 }
+        func over(_ a: BrainRect, _ b: BrainRect) -> Bool { centre(a) >= b.x - slack && centre(a) <= b.maxX + slack }
+        let inTail = boxes.map { over($0, rightmost) || over(rightmost, $0) }
+        let tail = boxes.indices.filter { inTail[$0] }.map { boxes[$0] }
+        let rest = boxes.indices.filter { !inTail[$0] }.map { boxes[$0] }
+        // something written before the operator, all of it to its left
+        guard let tailLeft = tail.map(\.x).min(), let restRight = rest.map(\.maxX).max(),
+              rest.contains(where: { !isBar($0, glyph: glyph) }), restRight <= tailLeft + 0.3 * glyph else { return false }
+        let bars = tail.filter { isBar($0, glyph: glyph) }
+        switch (tail.count, bars.count) {
+        case (1, 1):
+            // a minus, or the first bar of an `=`
+            return tail[0].w <= 1.6 * glyph
+        case (2, 2):
+            // a bare `=`: finished when an answer is wanted after it
+            return !answerAfterEquals && equalsSign(tail, glyph: glyph) != nil
+        case (2, 1):
+            // a `+`: an upright stroke across the middle of a bar (not a `t`, crossed near its top; not a
+            // crossed `7`, whose stem slants)
+            let bar = bars[0]
+            guard let up = tail.first(where: { !isBar($0, glyph: glyph) }),
+                  up.w <= max(0.3 * up.h, 1), up.h <= 1.2 * glyph, bar.w <= 1.6 * glyph else { return false }
+            let barY = bar.y + bar.h / 2
+            let above = barY - up.y, below = up.maxY - barY
+            return centre(up) >= bar.x + 0.2 * bar.w && centre(up) <= bar.maxX - 0.2 * bar.w
+                && above > 0 && below > 0 && min(above, below) >= 0.5 * max(above, below)
+        default:
+            return false
+        }
     }
 }

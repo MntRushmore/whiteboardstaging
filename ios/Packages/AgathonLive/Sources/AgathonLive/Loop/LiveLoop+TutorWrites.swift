@@ -35,8 +35,9 @@ extension LiveLoop {
         hints.removeAll()
         // the pen is moving already: one step at a time
         if writer?.isWriting == true { return }
+        releaseUnfinishedLines()
         let target = lineId.flatMap { lines[$0] } ?? helpTargetLine()
-        if let target, reading.contains(target.id) {
+        if let target, awaitingRead(target.id) {
             whenRead(target.id) { [weak self] in self?.showNextStep(lineId: target.id, answer: answer) }
             return
         }
@@ -65,7 +66,7 @@ extension LiveLoop {
         func look() {
             _ = scheduler.after(100) { [weak self] in
                 guard let self else { return }
-                if self.reading.contains(id) && self.scheduler.now < deadline { look() } else { then() }
+                if self.awaitingRead(id) && self.scheduler.now < deadline { look() } else { then() }
             }
         }
         look()

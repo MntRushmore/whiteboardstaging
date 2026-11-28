@@ -37,9 +37,11 @@ extension LiveLoop {
     /// read: it waits for the read.
     public func helpMe() {
         guard settings.enabled, settings.mode != .off else { return }
+        // a line held because it stops part-way (`2x + 3 =`, stuck) is read now; Help waits for it below
+        releaseUnfinishedLines()
         noteAsked()
         // check when done: Help me checks the line's column first (its marks come with the help)
-        if checksWhenDone, let target = helpTargetLine(), !reading.contains(target.id) { releaseColumn(target.column, reason: .help) }
+        if checksWhenDone, let target = helpTargetLine(), !awaitingRead(target.id) { releaseColumn(target.column, reason: .help) }
         if helpAfterRead() { return }
         _ = helpNow()
     }
@@ -47,12 +49,17 @@ extension LiveLoop {
     /// Solve it: the rest of the problem, whatever the dial says (the kid's own ask).
     public func solveIt() {
         guard settings.enabled else { return }
+        // a line held because it stops part-way is read first: Solve acts on the line as written
+        if releaseUnfinishedLines(), let target = helpTargetLine(), awaitingRead(target.id) {
+            whenRead(target.id) { [weak self] in self?.solveIt() }
+            return
+        }
         noteAsked()
         requestSolve(lineId: nil, asked: true)
     }
 
     func helpAfterRead() -> Bool {
-        guard let target = helpTargetLine(), reading.contains(target.id) else { return false }
+        guard let target = helpTargetLine(), awaitingRead(target.id) else { return false }
         if helpWaitTimer != nil { return true }
         let id = target.id
         let deadline = scheduler.now + LiveTiming.helpReadWaitMs
@@ -60,7 +67,7 @@ extension LiveLoop {
             helpWaitTimer = scheduler.after(100) { [weak self] in
                 guard let self else { return }
                 self.helpWaitTimer = nil
-                if self.reading.contains(id) && self.scheduler.now < deadline {
+                if self.awaitingRead(id) && self.scheduler.now < deadline {
                     look()
                     return
                 }
@@ -688,7 +695,7 @@ extension LiveLoop {
         var due: [Int: [LiveLine]] = [:]
         for st in lines.values {
             if let column, st.column != column { continue }
-            guard !st.latex.isEmpty, !reading.contains(st.id), rt[st.id]?.checkTask == nil, !isHeld(st) else { continue }
+            guard !st.latex.isEmpty, !awaitingRead(st.id), rt[st.id]?.checkTask == nil, !isHeld(st) else { continue }
             guard decision(st, settled: stopped ?? settled).runLlmCheck, !autoDone.contains(autoKey("check", st)) else { continue }
             due[st.column, default: []].append(st)
         }
@@ -737,7 +744,7 @@ extension LiveLoop {
     func autoWorkable(_ st: LiveLine, steps: Bool = false) -> Bool {
         guard let a = st.analysis else { return false }
         let kinds: Set<String> = steps ? ["equation", "expression", "inequality", "operation"] : ["equation", "expression", "inequality"]
-        guard kinds.contains(a.kind), a.solved != true, !reading.contains(st.id), rt[st.id]?.checkTask == nil else { return false }
+        guard kinds.contains(a.kind), a.solved != true, !awaitingRead(st.id), rt[st.id]?.checkTask == nil else { return false }
         if !a.resultLatex.isEmpty && LivePolicy.endsWithRelation(st.latex) { return false }
         if a.kind == "expression" && !LivePolicy.endsWithRelation(st.latex) { return false }
         return !columnLines(st.column).contains { $0.analysis?.verdict == "mismatch" || $0.isModelFlagged }

@@ -51,7 +51,7 @@ public enum TrainingCatalogue {
 
     public static let all: [TrainingCase] = runningTotals + equalsNextLine + chains + multiStep + trueSteps + facts + fractions
         + mixedNumbers + decimals + negatives + exponents + orderOfOps + wordSetups + longDivision + columnSums + rewrites + ownTicks
-        + spacing + ownProblems
+        + spacing + ownProblems + harder
 
     public static func cases(in category: TrainingCategory) -> [TrainingCase] {
         all.filter { $0.category == category }
@@ -353,5 +353,65 @@ public enum TrainingCatalogue {
           solved: false),
         c("op-fact-ok", .ownProblem, .k2, "add", nil, [work("36 + 2 = 38", .tick)], solved: true, note: "the child's own line"),
         c("op-sum-ok", .ownProblem, .g34, "sub", nil, [own("767 - 336"), work("= 431", .tick)], solved: true),
+    ]
+    // Harder work (grade 7–8 and high school): the steps a teacher sets after one-step equations, each
+    // right and with the slip kids make most. `CASES=hd-` benches just these.
+    static let harder: [TrainingCase] = [
+        c("hd-dist2-ok", .multiStep, .g78, "algebra", "2(3x - 4) = 4x + 6",
+          [work("6x - 8 = 4x + 6", .tick), work("2x - 8 = 6", .tick), work("2x = 14", .tick), answer("x = 7", .tick)], solved: true),
+        c("hd-dist2-slip", .multiStep, .g78, "algebra", "2(3x - 4) = 4x + 6",
+          [work("6x - 4 = 4x + 6", .ring), work("2x - 4 = 6", .quiet), work("2x = 10", .quiet), answer("x = 5", .quiet)], solved: false,
+          note: "the 2 multiplied into the first term only"),
+        c("hd-distneg-ok", .multiStep, .g78, "algebra", "5 - 2(x - 3) = 1",
+          [work("5 - 2x + 6 = 1", .tick), work("11 - 2x = 1", .tick), work("-2x = -10", .tick), answer("x = 5", .tick)], solved: true),
+        c("hd-distneg-slip", .multiStep, .g78, "algebra", "5 - 2(x - 3) = 1",
+          [work("5 - 2x - 6 = 1", .ring), work("-1 - 2x = 1", .quiet), work("-2x = 2", .quiet), answer("x = -1", .quiet)], solved: false,
+          note: "minus times minus kept as minus"),
+        c("hd-fracvar-ok", .multiStep, .g78, "algebra", "\\frac{2x + 1}{3} = 5",
+          [work("2x + 1 = 15", .tick), work("2x = 14", .tick), answer("x = 7", .tick)], solved: true),
+        c("hd-fracvar-slip", .multiStep, .g78, "algebra", "\\frac{2x + 1}{3} = 5",
+          [work("2x + 1 = 8", .ring), work("2x = 7", .quiet), answer("x = \\frac{7}{2}", .quiet)], solved: false,
+          note: "3 added instead of multiplied"),
+        c("hd-fraceq-ok", .fractions, .g78, "algebra", "\\frac{x}{4} - \\frac{1}{2} = \\frac{3}{4}",
+          [work("\\frac{x}{4} = \\frac{5}{4}", .tick), answer("x = 5", .tick)], solved: true),
+        c("hd-fraceq-slip", .fractions, .g78, "algebra", "\\frac{x}{4} - \\frac{1}{2} = \\frac{3}{4}",
+          [work("\\frac{x}{4} = \\frac{1}{4}", .ring), answer("x = 1", .quiet)], solved: false, note: "the half taken away, not added"),
+        c("hd-ineq-ok", .multiStep, .g78, "inequality", "-3x + 4 > 10",
+          [work("-3x > 6", .tick), answer("x < -2", .tick)], solved: true),
+        c("hd-ineq-slip", .multiStep, .g78, "inequality", "-3x + 4 > 10",
+          [work("-3x > 6", .tick), answer("x > -2", .ring)], solved: false, note: "the sign not flipped dividing by -3"),
+        c("hd-factor-ok", .trueSteps, .hs, "quadratic", "x^{2} + 5x + 6 = 0",
+          [work("(x + 2)(x + 3) = 0", .tick), work("x = -2", .tick), work("x = -3", .tick)], solved: nil),
+        c("hd-factor-slip", .trueSteps, .hs, "quadratic", "x^{2} + 5x + 6 = 0",
+          [work("(x + 2)(x + 3) = 0", .tick), work("x = 2", .ring)], solved: false, note: "the root's sign lost"),
+        c("hd-diffsq-ok", .trueSteps, .hs, "quadratic", "x^{2} - 9 = 0",
+          [work("(x - 3)(x + 3) = 0", .tick), work("x = 3", .tick), work("x = -3", .tick)], solved: nil),
+        c("hd-diffsq-slip", .trueSteps, .hs, "quadratic", "x^{2} - 9 = 0",
+          [work("(x - 3)(x - 3) = 0", .ring)], solved: false, note: "a difference of squares factored as a square"),
+        c("hd-expmul-ok", .exponents, .g78, "exponents", "3x^{2} \\times 2x^{3}",
+          [answer("6x^{5}", .tick)], solved: true),
+        c("hd-expmul-slip", .exponents, .g78, "exponents", "3x^{2} \\times 2x^{3}",
+          [answer("6x^{6}", .ring)], solved: false, note: "the powers multiplied, not added"),
+        c("hd-exppow-ok", .exponents, .g78, "exponents", "(x^{2})^{3}",
+          [answer("x^{6}", .tick)], solved: true),
+        c("hd-exppow-slip", .exponents, .g78, "exponents", "(x^{2})^{3}",
+          [answer("x^{5}", .ring)], solved: false, note: "the powers added, not multiplied"),
+        c("hd-system-ok", .multiStep, .hs, "system", problem: ["y = 2x + 1", "3x + y = 11"],
+          [work("3x + 2x + 1 = 11", .tick), work("5x = 10", .tick), work("x = 2", .tick), work("y = 5", .tick)], solved: true),
+        c("hd-system-slip", .multiStep, .hs, "system", problem: ["y = 2x + 1", "3x + y = 11"],
+          [work("3x + 2x + 1 = 11", .tick), work("5x = 12", .ring), work("x = \\frac{12}{5}", .quiet)], solved: false,
+          note: "the 1 added instead of taken away"),
+        c("hd-radical-ok", .exponents, .hs, "radical", "\\sqrt{50}",
+          [work("\\sqrt{25 \\times 2}", .calm), answer("5\\sqrt{2}", .tick)], solved: true),
+        c("hd-radical-slip", .exponents, .hs, "radical", "\\sqrt{50}",
+          [work("\\sqrt{25 \\times 2}", .calm), answer("25\\sqrt{2}", .ring)], solved: false, note: "the 25 not rooted"),
+        c("hd-slope-ok", .fractions, .g78, "slope", "\\frac{9 - 3}{5 - 2}",
+          [work("\\frac{6}{3}", .tick), answer("2", .tick)], solved: true),
+        c("hd-slope-slip", .fractions, .g78, "slope", "\\frac{9 - 3}{5 - 2}",
+          [work("\\frac{6}{7}", .ring), answer("\\frac{6}{7}", .quiet)], solved: false, note: "5 + 2 below instead of 5 - 2"),
+        c("hd-multi-ok", .multiStep, .g78, "algebra", "\\frac{3}{4}x - 2 = 7",
+          [work("\\frac{3}{4}x = 9", .tick), answer("x = 12", .tick)], solved: true),
+        c("hd-multi-slip", .multiStep, .g78, "algebra", "\\frac{3}{4}x - 2 = 7",
+          [work("\\frac{3}{4}x = 9", .tick), answer("x = \\frac{27}{4}", .ring)], solved: false, note: "multiplied by 3/4 instead of dividing"),
     ]
 }

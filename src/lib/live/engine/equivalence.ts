@@ -168,8 +168,38 @@ export function numericRoots(math: MathJsInstance, g: Compiled, variable: string
   return { roots, identity: false };
 }
 
-/** Roots of lhs - rhs in `variable`. */
+/**
+ * `equationRoots`' answers, per mathjs instance, by the function and the variable. It is pure, and a
+ * column asks it about the same lines again and again: the problem and the line above for every line
+ * under them, and every line again at each flush. Each ask is a `rationalize`, whose `simplify`
+ * rebuilds its rule set from strings every time (half of all its time) — ~25 ms a root line on an iPad
+ * without a JIT, three times over (2026-11-28 profile). The oldest go first past `ROOTS_MEMO_MAX`.
+ */
+const rootsMemo = new WeakMap<MathJsInstance, Map<string, RootInfo>>();
+const ROOTS_MEMO_MAX = 500;
+
+function copyRoots(info: RootInfo): RootInfo {
+  return { ...info, roots: info.roots ? [...info.roots] : null, coefficients: info.coefficients ? [...info.coefficients] : null };
+}
+
+/** Roots of lhs - rhs in `variable` (remembered: `rootsMemo`). */
 export function equationRoots(math: MathJsInstance, rel: Relation, variable: string): RootInfo {
+  let memo = rootsMemo.get(math);
+  if (!memo) {
+    memo = new Map();
+    rootsMemo.set(math, memo);
+  }
+  const key = `${variable}|(${rel.lhs}) - (${rel.rhs})`;
+  const hit = memo.get(key);
+  if (hit) return copyRoots(hit);
+  const info = computeEquationRoots(math, rel, variable);
+  if (memo.size >= ROOTS_MEMO_MAX) memo.delete(memo.keys().next().value as string);
+  memo.set(key, copyRoots(info));
+  return info;
+}
+
+/** Roots of lhs - rhs in `variable`. */
+function computeEquationRoots(math: MathJsInstance, rel: Relation, variable: string): RootInfo {
   const g = `(${rel.lhs}) - (${rel.rhs})`;
   const base: RootInfo = { variable, roots: null, identity: false, contradiction: false, degree: null, coefficients: null, exact: false };
   let coefficients: number[] | null = null;

@@ -31,7 +31,7 @@ extension LiveLoop {
     /// ("More room": a check here checks there too).
     func hasUncheckedWork() -> Bool {
         guard checksWhenDone else { return false }
-        return lines.values.contains { !$0.latex.isEmpty && isHeld($0) } || !reading.isEmpty || !pages.applying.isEmpty || !dirtyStrokes.isEmpty
+        return lines.values.contains { !$0.latex.isEmpty && isHeld($0) } || anyAwaitingRead || !pages.applying.isEmpty || !dirtyStrokes.isEmpty
             || heldOnOtherPages()
     }
 
@@ -61,10 +61,12 @@ extension LiveLoop {
             }
             return
         }
-        if !reading.isEmpty || !pages.applying.isEmpty || !dirtyStrokes.isEmpty || (rt.values.contains { $0.readRetryTimer != nil }) {
+        if anyAwaitingRead || !pages.applying.isEmpty || !dirtyStrokes.isEmpty || (rt.values.contains { $0.readRetryTimer != nil }) {
             // the strongest reason waits (a tap beats a pause)
             if pages.pendingCheck == nil || reason == .button { pages.pendingCheck = reason }
-            if !dirtyStrokes.isEmpty && !penDown && !board.isPenDown {
+            if (!dirtyStrokes.isEmpty || !unfinishedLines.isEmpty) && !penDown && !board.isPenDown {
+                // the check takes lines that stop part-way as they are
+                releasesUnfinished = true
                 quietTimer?.cancel()
                 quietTimer = nil
                 pendingRewrite = false
@@ -83,7 +85,7 @@ extension LiveLoop {
     /// A check that waited for reads: run it once they are in (`force`: the wait ran out).
     func runPendingCheck(force: Bool = false) {
         guard let reason = pages.pendingCheck else { return }
-        guard force || (reading.isEmpty && pages.applying.isEmpty && dirtyStrokes.isEmpty && !(rt.values.contains { $0.readRetryTimer != nil })) else { return }
+        guard force || (!anyAwaitingRead && pages.applying.isEmpty && dirtyStrokes.isEmpty && !(rt.values.contains { $0.readRetryTimer != nil })) else { return }
         pages.pendingCheck = nil
         pages.pendingCheckTimer?.cancel()
         pages.pendingCheckTimer = nil
@@ -109,7 +111,7 @@ extension LiveLoop {
             released.append(st)
         }
         // a line the tutor could not read gets its "?" now, with the other marks (`questionWaitsForCheck`)
-        for st in lines.values where st.latex.isEmpty && !reading.contains(st.id) && !offlineQueue.contains(st.id) {
+        for st in lines.values where st.latex.isEmpty && !awaitingRead(st.id) && !offlineQueue.contains(st.id) {
             if (penDown || board.isPenDown) && penLineId == st.id { continue }
             if rt[st.id]?.unreadableShown == true {
                 syncMark(st, .question, "unread")
@@ -161,7 +163,7 @@ extension LiveLoop {
     /// A line still being written, or that asks for what comes next: never judged (docs: "Never
     /// judge an unfinished line").
     func unfinished(_ st: LiveLine, reason: CheckReason, now: Double) -> Bool {
-        if reading.contains(st.id) || offlineQueue.contains(st.id) { return true }
+        if awaitingRead(st.id) || offlineQueue.contains(st.id) { return true }
         if st.analysis?.kind == "incomplete" || LivePolicy.isAnswerStart(st.latex) { return true }
         // `4x =`: the kid has not written its other side (Solve, or the grown-ups' answers, answer it)
         if LivePolicy.endsWithRelation(st.latex) && settings.mode != .answer && !settings.answerOnEquals { return true }
@@ -209,6 +211,7 @@ extension LiveLoop {
         let held = lines.values.filter { !$0.latex.isEmpty && isHeld($0) }.map { st -> String in
             var why: [String] = []
             if reading.contains(st.id) { why.append("reading") }
+            if unfinishedLines.contains(st.id) { why.append("unfinished") }
             if pages.applying.contains(st.id) { why.append("applying") }
             if st.analysis == nil { why.append("noAnalysis") } else if st.analysis?.kind == "incomplete" { why.append("incomplete") }
             if (penDown || board.isPenDown) && penLineId == st.id { why.append("penOn") }
@@ -285,7 +288,8 @@ extension LiveLoop {
             return
         }
         // a read in flight ends one way or another (its own timeouts): the net waits for it
-        if !reading.isEmpty || !pages.applying.isEmpty || !dirtyStrokes.isEmpty || rt.values.contains(where: { $0.readRetryTimer != nil }) {
+        if anyAwaitingRead || !pages.applying.isEmpty || !dirtyStrokes.isEmpty || rt.values.contains(where: { $0.readRetryTimer != nil }) {
+            // (a held line is read at the settle, long before the net)
             pages.netTimer = scheduler.after(1_000) { [weak self] in self?.safetyNetCheck() }
             return
         }

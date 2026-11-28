@@ -139,8 +139,10 @@ extension LiveLoop {
                   let line = result.lines.first(where: { $0.strokeIds.contains(target.id) }) else { return }
             let ids = Set(line.strokeIds)
             let mine = strokes.filter { ids.contains($0.id) }
+            let boxes = mine.map(Self.box)
+            // a line that stops part-way is held at the gate: a hover away from it reads nothing yet either
+            if self.holdsUnfinished && LineShape.endsMidExpression(boxes, answerAfterEquals: answerWanted) { return }
             if trigger == .pause {
-                let boxes = mine.map(Self.box)
                 guard let last = mine.first(where: { $0.id == target.id }).map(Self.box),
                       LineShape.looksFinished(boxes, last: last, answerAfterEquals: answerWanted) else { return }
             }

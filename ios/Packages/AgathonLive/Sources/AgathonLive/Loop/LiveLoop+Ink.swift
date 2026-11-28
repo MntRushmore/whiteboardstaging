@@ -180,6 +180,8 @@ extension LiveLoop {
         settleTimer?.cancel()
         settleTimer = nil
         settled = true
+        // the kid has stopped: lines held because they stopped part-way are read as they are
+        if !unfinishedLines.isEmpty { flush() }
         renderSettled()
     }
 
@@ -216,6 +218,8 @@ extension LiveLoop {
         dirtyStrokes.removeAll()
         let force = forceRecognize
         forceRecognize.removeAll()
+        let release = releasesUnfinished
+        releasesUnfinished = false
         let screen = board.currentScreenID
         let gen = generation
         let strokes = board.store.kidStrokes(on: screen)
@@ -242,11 +246,11 @@ extension LiveLoop {
                 return
             }
             guard gen == self.generation, screen == self.board.currentScreenID else { return }
-            self.apply(result, dirty: dirty, force: force, strokes: strokes)
+            self.apply(result, dirty: dirty, force: force, strokes: strokes, release: release)
         }
     }
 
-    func apply(_ result: ClusterResult, dirty: Set<String>, force: Set<String>, strokes: [BrainStroke]) {
+    func apply(_ result: ClusterResult, dirty: Set<String>, force: Set<String>, strokes: [BrainStroke], release: Bool = false) {
         diagrams = result.diagrams
         stacks = result.stacks
         barStrokeIds = Set(result.bars.map(\.bar))
@@ -266,7 +270,8 @@ extension LiveLoop {
                 continue
             }
             let same = Set(prev.ink.strokeIds) == Set(line.strokeIds)
-            let forced = force.contains(line.id)
+            // a held line is looked at again at every flush (its ink is not read yet)
+            let forced = force.contains(line.id) || unfinishedLines.contains(line.id)
             let touched = forced || line.strokeIds.contains(where: dirty.contains) || !same
             var ink = line
             ink.hash = same ? prev.ink.hash : ""
@@ -278,7 +283,47 @@ extension LiveLoop {
         remarkUnchanged(next, force: force)
         // where the kid last wrote: Help me acts there
         if let pen = penStrokeId, let line = next.first(where: { $0.strokeIds.contains(pen) }) { penLineId = line.id }
-        for (line, moveOnly) in affected { processLine(line, moveOnly: moveOnly) }
+        for (line, moveOnly) in affected {
+            if !moveOnly && holdsUnfinished(line, strokes: strokes, forced: force.contains(line.id), release: release) {
+                if unfinishedLines.insert(line.id).inserted { metrics.linesHeld += 1 }
+                continue
+            }
+            processLine(line, moveOnly: moveOnly)
+        }
+    }
+
+    /// The line stops part-way and the kid may be writing on: hold it rather than read half of it
+    /// (`LineShape.endsMidExpression`). Never a read asked for (`force`), never once the kid has
+    /// stopped or asked (`release`), never a line with a division bar in it.
+    func holdsUnfinished(_ line: InkLine, strokes: [BrainStroke], forced: Bool, release: Bool) -> Bool {
+        guard holdsUnfinished, !forced, !release, !settled,
+              !line.strokeIds.contains(where: barStrokeIds.contains) else { return false }
+        let ids = Set(line.strokeIds)
+        let boxes = strokes.filter { ids.contains($0.id) }.map(Self.box)
+        return LineShape.endsMidExpression(boxes, answerAfterEquals: answerAfterEqualsWanted)
+    }
+
+    /// The line has no reading for its ink yet: it is being read, or held because it stops part-way.
+    func awaitingRead(_ id: String) -> Bool {
+        reading.contains(id) || unfinishedLines.contains(id)
+    }
+
+    /// Any line is waiting for its reading.
+    var anyAwaitingRead: Bool {
+        !reading.isEmpty || !unfinishedLines.isEmpty
+    }
+
+    /// The kid asked (Help me, Solve it, Check): held lines are read now, as they are. True when
+    /// there were any (the ask then waits for their reads, as it does for any line being read).
+    @discardableResult
+    func releaseUnfinishedLines() -> Bool {
+        guard !unfinishedLines.isEmpty else { return false }
+        releasesUnfinished = true
+        quietTimer?.cancel()
+        quietTimer = nil
+        pendingRewrite = false
+        flush()
+        return true
     }
 
     /// A line whose ink is gone: its records, marks and the tutor's writing for it go too.
@@ -294,6 +339,7 @@ extension LiveLoop {
         rt[id] = nil
         stackMarks[id] = nil
         reading.remove(id)
+        unfinishedLines.remove(id)
         offlineQueue.remove(id)
         pendingSuggestions.remove(id)
         hints.removeAll { $0.lineId == id }

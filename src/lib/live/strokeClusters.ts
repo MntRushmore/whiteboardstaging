@@ -116,6 +116,9 @@ export const CLUSTER_RULES = {
   superRaiseFactor: 0.5,
   superDropFactor: 0.25,
   superGapFactor: 0.8,
+  /** a lone exponent over a short base (`joinLoneExponents`): at most this many strokes, at most this x the base glyph's height */
+  loneExponentMaxStrokes: 3,
+  loneExponentMaxRatio: 1.6,
 } as const;
 
 /**
@@ -505,6 +508,7 @@ export function clusterStrokeGroups(strokes: InkStroke[]): number[][] {
   }
   joinEqualsPairs(uf, strokes, raw, order);
   mergeClusters(uf, raw, medianH);
+  joinLoneExponents(uf, raw, medianH);
   const groups = new Map<number, number[]>();
   for (let i = 0; i < n; i++) {
     const root = uf.find(i);
@@ -577,6 +581,50 @@ function mergeClusters(uf: UnionFind, raw: readonly Rect[], medianH: number): vo
           break outer;
         }
       }
+    }
+  }
+}
+
+/**
+ * A lone exponent over a short base: `x^{6}` on a line of its own (an answer to `(x^{2})^{3}`). A kid's
+ * `6` is as tall as their digits, taller than their `x`, and the line's median is the `x` itself, so
+ * `isSuperscriptOf` (short against the median and the base) cannot see it and the `6` became a line of
+ * its own ("?" on a right answer, every hand, 2026-11-28 bench). A group of a few strokes is the
+ * exponent of another group's last glyph when it starts above that glyph's top with its bottom at
+ * that top, sits up and to the right of it (from its middle on, not far past its end), and is no
+ * taller than 1.6 x it, and written after it (`raw` is in writing order): a short line above — a lone
+ * answer `12` — was written before the line under it, never after its last glyph.
+ */
+function joinLoneExponents(uf: UnionFind, raw: readonly Rect[], medianH: number): void {
+  const members = new Map<number, number[]>();
+  raw.forEach((_, i) => {
+    const r = uf.find(i);
+    const m = members.get(r);
+    if (m) m.push(i);
+    else members.set(r, [i]);
+  });
+  const groups = [...members.values()];
+  for (const g of groups) {
+    if (g.length > CLUSTER_RULES.loneExponentMaxStrokes) continue;
+    const small = unionRects(g.map((i) => raw[i]));
+    if (small.h < 1) continue;
+    const bottom = small.y + small.h;
+    for (const b of groups) {
+      if (b === g) continue;
+      // the base: the group's last glyph (its rightmost stroke that is not a flat bar, with the
+      // strokes over it: both strokes of an `x`)
+      const glyphs = b.filter((i) => raw[i].h >= 0.3 * medianH);
+      if (glyphs.length === 0) continue;
+      const last = raw[glyphs.reduce((p, q) => (raw[q].x + raw[q].w > raw[p].x + raw[p].w ? q : p))];
+      const baseIdx = glyphs.filter((i) => overlap1d(raw[i].x, raw[i].x + raw[i].w, last.x, last.x + last.w) >= 0.5 * Math.max(1, Math.min(raw[i].w, last.w)));
+      if (Math.min(...g) < Math.max(...baseIdx)) continue;
+      const base = unionRects(baseIdx.map((i) => raw[i]));
+      if (!(small.y < base.y) || small.h > CLUSTER_RULES.loneExponentMaxRatio * base.h) continue;
+      if (bottom < base.y - CLUSTER_RULES.superRaiseFactor * base.h || bottom > base.y + 0.35 * base.h) continue;
+      if (small.x < base.x + 0.5 * base.w) continue;
+      if (small.x - (base.x + base.w) > CLUSTER_RULES.superGapFactor * Math.max(medianH, base.h)) continue;
+      uf.union(g[0], b[0]);
+      break;
     }
   }
 }

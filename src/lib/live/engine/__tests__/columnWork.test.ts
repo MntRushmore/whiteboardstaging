@@ -52,6 +52,61 @@ describe("which problems are arithmetic", () => {
   });
 });
 
+describe("a system the tutor posed: its working judged at its solution", () => {
+  const problem = ["y = 2x + 1", "3x + y = 11"];
+  it("the substitution, the steps, x and then y: ticked, solved only once y is found", () => {
+    expect(marks({ problem, lines: ["3x + 2x + 1 = 11", "5x = 10", "x = 2", "y = 5"] })).toEqual(["ok", "ok", "ok", "ok+solved"]);
+  });
+  it("a slip in the substitution's arithmetic is ringed", () => {
+    expect(marks({ problem, lines: ["3x + 2x + 1 = 11", "5x = 12"] })).toEqual(["ok", "mismatch"]);
+  });
+  it("a wrong y after a right x is ringed; an isolated letter is a right step", () => {
+    expect(marks({ problem, lines: ["x = 2", "y = 4"] })[1]).toBe("mismatch");
+    expect(marks({ problem: ["x + y = 18", "x - y = 4"], lines: ["y = 18 - x", "x - (18 - x) = 4", "2x = 22", "x = 11", "y = 7"] })).toEqual([
+      "ok",
+      "ok",
+      "ok",
+      "ok",
+      "ok+solved",
+    ]);
+  });
+  it("under a slip it only ticks: the wrong x carried on from `5x = 12` is not ringed again", () => {
+    expect(marks({ problem, lines: ["3x + 2x + 1 = 11", "5x = 12", "x = \\frac{12}{5}"] })[2]).not.toBe("mismatch");
+  });
+  it("a problem that asks for one letter (`x = ?`) is solved by it alone", () => {
+    expect(marks({ problem: ["x + y = 18", "x - y = 4", "x = ?"], lines: ["2x = 22", "x = 11"] })).toEqual(["ok", "ok+solved"]);
+  });
+  it("a value the problem gives (`y = 9`) is part of the system", () => {
+    expect(marks({ problem: ["x + y = 18", "y = 9"], lines: ["x + 9 = 18", "x = 9"] })).toEqual(["ok", "ok+solved"]);
+    expect(marks({ problem: ["x + y = 18", "y = 9"], lines: ["x + 9 = 18", "x = 7"] })[1]).toBe("mismatch");
+  });
+  it("elimination: the equations added, then each letter", () => {
+    expect(marks({ problem: ["x + y = 10", "x - y = 2"], lines: ["2x = 12", "x = 6", "y = 4"] })).toEqual(["ok", "ok", "ok+solved"]);
+  });
+  it("not a system: one relation, an inequality, or a letter the system does not have", () => {
+    expect(marks({ problem: ["y = 2x + 1"], lines: ["y = 5"] })[0]).not.toBe("mismatch");
+    expect(marks({ problem: ["x + y > 3", "x - y = 1"], lines: ["x = 9"] })[0]).not.toBe("mismatch");
+    expect(marks({ problem, lines: ["z = 4"] })[0]).not.toBe("mismatch");
+  });
+});
+
+describe("a single closed value under a closed expression (the harder-work bench)", () => {
+  it("is the claim of its value: `25\\sqrt{2}` under `\\sqrt{25 \\times 2}` is ringed, `5\\sqrt{2}` ticked", () => {
+    expect(marks({ lines: ["\\sqrt{50}", "\\sqrt{25 \\times 2}", "25\\sqrt{2}"] })[2]).toBe("mismatch");
+    expect(marks({ lines: ["\\sqrt{50}", "\\sqrt{25 \\times 2}", "5\\sqrt{2}"] })[2]).toMatch(/^ok/);
+    expect(marks({ lines: ["\\sqrt{12}", "3\\sqrt{2}"] })[1]).toBe("mismatch");
+    expect(marks({ lines: ["\\pi \\times 3", "3\\pi"] })[1]).toMatch(/^ok/);
+  });
+  it("…but under a sum a lone surd is a term simplified, not the value claimed (`\\sqrt{18} + \\sqrt{8}`)", () => {
+    expect(marks({ lines: ["\\sqrt{18} + \\sqrt{8}", "3\\sqrt{2}", "2\\sqrt{2}", "5\\sqrt{2}"] }).slice(1)).not.toContain("mismatch");
+    expect(marks({ problem: ["\\sqrt{18} + \\sqrt{8}"], lines: ["3\\sqrt{2}", "2\\sqrt{2}", "5\\sqrt{2}"] })).not.toContain("mismatch");
+  });
+  it("…but a lone factor or a side calculation is not a claim", () => {
+    expect(marks({ lines: ["\\sqrt{50}", "\\sqrt{2}"] })[1]).toBe("none");
+    expect(marks({ lines: ["\\sqrt{50}", "25 \\times 2"] })[1]).not.toBe("mismatch");
+  });
+});
+
 describe("a young student's column, judged against the problem", () => {
   it("18 × 7 in side calculations: ticks, and solved only by the answer", () => {
     expect(marks({ problem: ["18 \\times 7"], lines: ["10 \\times 7 = 70", "8 \\times 7 = 56", "70 + 56 = 126"] })).toEqual(["ok", "ok", "ok+solved"]);

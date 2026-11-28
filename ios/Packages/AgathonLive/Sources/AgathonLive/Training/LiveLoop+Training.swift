@@ -79,7 +79,7 @@ extension LiveLoop {
 
     /// Nothing in flight for the page: no read, no ink waiting, no check waiting.
     public var trainingQuiet: Bool {
-        reading.isEmpty && pages.applying.isEmpty && dirtyStrokes.isEmpty && pages.pendingCheck == nil && earlyReads.isEmpty
+        !anyAwaitingRead && pages.applying.isEmpty && dirtyStrokes.isEmpty && pages.pendingCheck == nil && earlyReads.isEmpty
             && !rt.values.contains { $0.readRetryTimer != nil }
     }
 

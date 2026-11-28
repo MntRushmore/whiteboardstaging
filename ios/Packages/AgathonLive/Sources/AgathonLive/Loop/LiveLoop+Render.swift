@@ -358,7 +358,7 @@ extension LiveLoop {
         // nor is a line crossed out
         if isStruck(st) { return nil }
         if rt[st.id]?.readRefused == true || rt[st.id]?.checkTask != nil { return nil }
-        if reading.contains(st.id) || offlineQueue.contains(st.id) || pendingChecks[st.id] != nil { return nil }
+        if awaitingRead(st.id) || offlineQueue.contains(st.id) || pendingChecks[st.id] != nil { return nil }
         if liveShapeCount() >= LiveLimits.maxLiveShapesPerBoard { return nil }
         let why = LivePolicy.unjudgedReason(latex: st.latex, confidence: judgedConfidence(st), provider: st.provider, analysis: st.analysis)
         // an unsure read of a step the engine finds right: no "?" (`unsureButFollows`)
@@ -526,7 +526,7 @@ extension LiveLoop {
     }
 
     func verdictOf(_ st: LiveLine) -> Verdict {
-        if reading.contains(st.id) { return .pending }
+        if awaitingRead(st.id) { return .pending }
         if st.latex.isEmpty { return st.provider == .none && st.analysis == nil ? .pending : .unknown }
         switch LivePolicy.badge(settings.mode == .off ? .feedback : settings.mode, st.analysis) {
         case "ok": return .ok
