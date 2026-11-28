@@ -134,7 +134,7 @@ enum LineShape {
     /// `answerAfterEquals` (Solve, or the grown-ups' "answer after =") a line that ends with its
     /// `=` is finished too (`36 + 2 =`: the answer is wanted). Anything else waits for the gate.
     static func looksFinished(_ boxes: [BrainRect], last: BrainRect, answerAfterEquals: Bool) -> Bool {
-        guard !boxes.isEmpty, !endsMidExpression(boxes, answerAfterEquals: answerAfterEquals) else { return false }
+        guard !boxes.isEmpty else { return false }
         let glyph = glyphHeight(boxes)
         let right = boxes.map(\.maxX).max() ?? last.maxX
         guard last.maxX >= right - 0.5 * glyph, let eq = equalsSign(boxes) else { return false }
@@ -176,10 +176,11 @@ enum LineShape {
             // a bare `=`: finished when an answer is wanted after it
             return !answerAfterEquals && equalsSign(tail, glyph: glyph) != nil
         case (2, 1):
-            // a `+`: an upright stroke across the middle of a bar (not a `t`, crossed near its top)
+            // a `+`: an upright stroke across the middle of a bar (not a `t`, crossed near its top; not a
+            // crossed `7`, whose stem slants)
             let bar = bars[0]
             guard let up = tail.first(where: { !isBar($0, glyph: glyph) }),
-                  up.h >= 2 * max(up.w, 1), up.h <= 1.2 * glyph, bar.w <= 1.6 * glyph else { return false }
+                  up.w <= max(0.3 * up.h, 1), up.h <= 1.2 * glyph, bar.w <= 1.6 * glyph else { return false }
             let barY = bar.y + bar.h / 2
             let above = barY - up.y, below = up.maxY - barY
             return centre(up) >= bar.x + 0.2 * bar.w && centre(up) <= bar.maxX - 0.2 * bar.w

@@ -73,6 +73,13 @@ describe("a system the tutor posed: its working judged at its solution", () => {
   it("under a slip it only ticks: the wrong x carried on from `5x = 12` is not ringed again", () => {
     expect(marks({ problem, lines: ["3x + 2x + 1 = 11", "5x = 12", "x = \\frac{12}{5}"] })[2]).not.toBe("mismatch");
   });
+  it("a problem that asks for one letter (`x = ?`) is solved by it alone", () => {
+    expect(marks({ problem: ["x + y = 18", "x - y = 4", "x = ?"], lines: ["2x = 22", "x = 11"] })).toEqual(["ok", "ok+solved"]);
+  });
+  it("a value the problem gives (`y = 9`) is part of the system", () => {
+    expect(marks({ problem: ["x + y = 18", "y = 9"], lines: ["x + 9 = 18", "x = 9"] })).toEqual(["ok", "ok+solved"]);
+    expect(marks({ problem: ["x + y = 18", "y = 9"], lines: ["x + 9 = 18", "x = 7"] })[1]).toBe("mismatch");
+  });
   it("elimination: the equations added, then each letter", () => {
     expect(marks({ problem: ["x + y = 10", "x - y = 2"], lines: ["2x = 12", "x = 6", "y = 4"] })).toEqual(["ok", "ok", "ok+solved"]);
   });
@@ -89,6 +96,10 @@ describe("a single closed value under a closed expression (the harder-work bench
     expect(marks({ lines: ["\\sqrt{50}", "\\sqrt{25 \\times 2}", "5\\sqrt{2}"] })[2]).toMatch(/^ok/);
     expect(marks({ lines: ["\\sqrt{12}", "3\\sqrt{2}"] })[1]).toBe("mismatch");
     expect(marks({ lines: ["\\pi \\times 3", "3\\pi"] })[1]).toMatch(/^ok/);
+  });
+  it("…but under a sum a lone surd is a term simplified, not the value claimed (`\\sqrt{18} + \\sqrt{8}`)", () => {
+    expect(marks({ lines: ["\\sqrt{18} + \\sqrt{8}", "3\\sqrt{2}", "2\\sqrt{2}", "5\\sqrt{2}"] }).slice(1)).not.toContain("mismatch");
+    expect(marks({ problem: ["\\sqrt{18} + \\sqrt{8}"], lines: ["3\\sqrt{2}", "2\\sqrt{2}", "5\\sqrt{2}"] })).not.toContain("mismatch");
   });
   it("…but a lone factor or a side calculation is not a claim", () => {
     expect(marks({ lines: ["\\sqrt{50}", "\\sqrt{2}"] })[1]).toBe("none");

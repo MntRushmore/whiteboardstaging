@@ -23,7 +23,7 @@ import type { AnalyzeContext, HelpMode, LineAnalysis, LiveEngine } from "../cont
 import { withoutOperationNotes } from "./annotations";
 import { readVariants } from "../youngHand";
 import { parseStacked, stackedAnalysis, workStacked } from "./columnArithmetic";
-import { substituteLatex } from "./systems";
+import { questionVariable, substituteLatex } from "./systems";
 
 /** A number, as a young student writes an answer: `14`, `-3`, `2.5`, `\frac{3}{4}`, `3/4` (an `=` before it allowed). */
 const BARE_NUMBER = /^\s*=?\s*-?\s*(?:\d+(?:\.\d+)?|\\frac\s*\{\s*\d+\s*\}\s*\{\s*\d+\s*\}|\d+\s*\/\s*\d+)\s*$/;
@@ -169,7 +169,37 @@ export interface WorkInput {
    * The column's problem is a system the tutor posed (`systemSolution`): each letter's value at its one
    * solution. A line in those letters is judged by whether it holds there (`judgeInSystem`).
    */
-  system?: Readonly<Record<string, string>> | null;
+  system?: SystemInfo | null;
+}
+
+/** A system the tutor posed, at its one solution (`systemSolution`). */
+export interface SystemInfo {
+  /** each letter's value as LaTeX (`2`, `-\frac{3}{2}`) */
+  values: Readonly<Record<string, string>>;
+  /** the letter the problem asks for (`x = ?`), if it asks for one: only it decides "solved" */
+  want: string | null;
+  /** letters the problem itself gives a value (`y = 9`): never the student's to find */
+  given: readonly string[];
+}
+
+/**
+ * A closed expression of one term (`sqrt(25 * 2)`, `3 * pi`, `-sqrt(8)`): no `+` or `-` between parts at
+ * its top level. Under `\sqrt{18} + \sqrt{8}` a lone `3\sqrt{2}` is a term simplified, not the value claimed.
+ */
+function oneTerm(math: string): boolean {
+  const s = math.trim().replace(/^-\s*/, "");
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth--;
+    else if (depth === 0 && (c === "+" || c === "-")) {
+      // a sign right after an operator (`2 * -3`) is no boundary between terms
+      const before = s.slice(0, i).trimEnd().slice(-1);
+      if (!before || !"*/^".includes(before)) return false;
+    }
+  }
+  return true;
 }
 
 /** `x = 2`, `y = -\frac{3}{2}`: a letter given a plain value (a system solver's last steps, a student's answer). */
@@ -180,30 +210,45 @@ function lettersOf(latex: string): Set<string> {
   return new Set(latex.replace(/\\[a-zA-Z]+/g, " ").match(/[a-zA-Z]/g) ?? []);
 }
 
-const systemCache = new Map<string, Readonly<Record<string, string>> | null>();
+const systemCache = new WeakMap<LiveEngine, Map<string, SystemInfo | null>>();
 
 /**
  * The value of each letter of a system the tutor posed: two or three equations, together in two or
  * three letters, with one solution (`solveFromLines`, the solver Solve it uses). Null for anything
  * else (one relation, an inequality, a system with no or many solutions, an engine without the solver).
  */
-export function systemSolution(engine: LiveEngine, problem: readonly string[] | null | undefined): Readonly<Record<string, string>> | null {
+export function systemSolution(engine: LiveEngine, problem: readonly string[] | null | undefined): SystemInfo | null {
   if (!problem || problem.length < 2 || problem.length > 3 || !engine.solveFromLines) return null;
   if (!problem.every((l) => /=/.test(l) && !/[<>]|\\(?:le|ge|leq|geq|ne|neq)(?![a-zA-Z])/.test(l))) return null;
+  let cache = systemCache.get(engine);
+  if (!cache) {
+    cache = new Map();
+    systemCache.set(engine, cache);
+  }
   const key = problem.join(";");
-  if (systemCache.has(key)) return systemCache.get(key)!;
+  if (cache.has(key)) return cache.get(key)!;
   const letters = new Set(problem.flatMap((l) => [...lettersOf(l)]));
-  let out: Record<string, string> | null = null;
+  let out: SystemInfo | null = null;
   if (letters.size >= 2 && letters.size <= 3) {
     const values: Record<string, string> = {};
+    // a value the problem gives (`y = 9` under `x + y = 18`), then the solver's
+    const given: string[] = [];
+    for (const line of problem) {
+      const m = ASSIGNED.exec(line);
+      if (m) {
+        values[m[1]] = m[2].replace(/\s+/g, "");
+        given.push(m[1]);
+      }
+    }
     for (const step of engine.solveFromLines(problem)?.steps ?? []) {
       const m = ASSIGNED.exec(step);
-      if (m) values[m[1]] = m[2].replace(/\s+/g, "");
+      if (m && !(m[1] in values)) values[m[1]] = m[2].replace(/\s+/g, "");
     }
-    if ([...letters].every((v) => v in values)) out = values;
+    const want = problem.map(questionVariable).find((v): v is string => v !== null) ?? null;
+    if ([...letters].every((v) => v in values)) out = { values, want, given };
   }
-  if (systemCache.size > 50) systemCache.clear();
-  systemCache.set(key, out);
+  if (cache.size > 50) cache.clear();
+  cache.set(key, out);
   return out;
 }
 
@@ -214,7 +259,8 @@ export function systemSolution(engine: LiveEngine, problem: readonly string[] | 
  * line is a true or false statement of numbers. One relation, only the system's letters. Solved
  * once every letter has been given its value in this line and the ones above. Null: not such a line.
  */
-function judgeInSystem(engine: LiveEngine, latex: string, system: Readonly<Record<string, string>>, mode: HelpMode, above: readonly string[]): LineAnalysis | null {
+function judgeInSystem(engine: LiveEngine, latex: string, info: SystemInfo, mode: HelpMode, above: readonly string[]): LineAnalysis | null {
+  const system = info.values;
   const letters = lettersOf(latex);
   if (letters.size === 0 || ![...letters].every((v) => v in system)) return null;
   if ((latex.match(/=/g) ?? []).length !== 1 || /[<>?]|\\(?:le|ge|leq|geq|ne|neq|text)(?![a-zA-Z])/.test(latex)) return null;
@@ -222,17 +268,22 @@ function judgeInSystem(engine: LiveEngine, latex: string, system: Readonly<Recor
   const r = holds(latex);
   if (r.kind !== "equation" || (r.verdict !== "ok" && r.verdict !== "mismatch")) return null;
   if (r.verdict === "mismatch") return { kind: "equation", math: "", resultLatex: "", verdict: "mismatch", note: "" };
-  return { kind: "equation", math: "", resultLatex: "", verdict: "ok", note: "", solved: systemSolved(engine, latex, system, mode, above) };
+  return { kind: "equation", math: "", resultLatex: "", verdict: "ok", note: "", solved: systemSolved(engine, latex, info, mode, above) };
 }
 
-/** Every letter of the system given its value, right, in this line or one above (`x = 2`, then `y = 5`). */
-function systemSolved(engine: LiveEngine, latex: string, system: Readonly<Record<string, string>>, mode: HelpMode, above: readonly string[]): boolean {
+/**
+ * Every letter of the system given its value, right, in this line or one above (`x = 2`, then `y = 5`);
+ * only the letter asked for when the problem asks for one (`x = ?`).
+ */
+function systemSolved(engine: LiveEngine, latex: string, info: SystemInfo, mode: HelpMode, above: readonly string[]): boolean {
+  const system = info.values;
   const given = new Set<string>();
   for (const line of [...above, latex]) {
     const m = ASSIGNED.exec(line);
     if (m && m[1] in system && engine.analyzeLine(substituteLatex(line, system), { mode }).verdict === "ok") given.add(m[1]);
   }
-  return Object.keys(system).every((v) => given.has(v));
+  for (const v of info.given) given.add(v);
+  return info.want ? given.has(info.want) : Object.keys(system).every((v) => given.has(v));
 }
 
 /** The line judged in its column (see the file comment). Never throws past the engine's own guard. */
@@ -299,8 +350,17 @@ export function judgeLine(engine: LiveEngine, latex: string, input: WorkInput): 
       if (answer.verdict === "ok" || answer.verdict === "mismatch") a = { ...answer, bareAnswer: true };
     }
     if (a.verdict === "ok" && !a.solved && PLAIN_NUMBER.test(lastSide(latex))) a = { ...a, solved: true };
-  } else if (a.verdict === "none" && !input.given && ctx.previous?.kind === "expression" && CLOSED_TERM.test(latex)) {
-    // a single closed value under a closed expression claims its value (`CLOSED_TERM`): judged as `= 5\sqrt{2}`
+  } else if (
+    a.verdict === "none" &&
+    !input.given &&
+    ctx.previous?.kind === "expression" &&
+    oneTerm(ctx.previous.math) &&
+    !(ctx.previous.verdict !== "ok" && CLOSED_TERM.test(input.above[input.above.length - 1] ?? "")) &&
+    CLOSED_TERM.test(latex)
+  ) {
+    // a single closed value under a closed expression of one term claims its value (`CLOSED_TERM`):
+    // judged as `= 5\sqrt{2}`. Under a sum it may be one term simplified (`oneTerm`), and under an
+    // unjudged lone term (`3\sqrt{2}` then `2\sqrt{2}`) the next term, not its value
     const answer = engine.analyzeLine(`= ${withoutRelation(latex)}`, ctx);
     if (answer.verdict === "ok" || answer.verdict === "mismatch") a = { ...answer, bareAnswer: true };
   } else if (a.verdict === "none" && !input.given && BARE_VALUE.test(latex)) {

@@ -592,8 +592,8 @@ function mergeClusters(uf: UnionFind, raw: readonly Rect[], medianH: number): vo
  * its own ("?" on a right answer, every hand, 2026-11-28 bench). A group of a few strokes is the
  * exponent of another group's last glyph when it starts above that glyph's top with its bottom at
  * that top, sits up and to the right of it (from its middle on, not far past its end), and is no
- * taller than 1.6 x it. A line above has more strokes than an exponent, and sits over a line's
- * glyphs, not at its end.
+ * taller than 1.6 x it, and written after it (`raw` is in writing order): a short line above — a lone
+ * answer `12` — was written before the line under it, never after its last glyph.
  */
 function joinLoneExponents(uf: UnionFind, raw: readonly Rect[], medianH: number): void {
   const members = new Map<number, number[]>();
@@ -616,9 +616,9 @@ function joinLoneExponents(uf: UnionFind, raw: readonly Rect[], medianH: number)
       const glyphs = b.filter((i) => raw[i].h >= 0.3 * medianH);
       if (glyphs.length === 0) continue;
       const last = raw[glyphs.reduce((p, q) => (raw[q].x + raw[q].w > raw[p].x + raw[p].w ? q : p))];
-      const base = unionRects(
-        glyphs.map((i) => raw[i]).filter((r) => overlap1d(r.x, r.x + r.w, last.x, last.x + last.w) >= 0.5 * Math.max(1, Math.min(r.w, last.w))),
-      );
+      const baseIdx = glyphs.filter((i) => overlap1d(raw[i].x, raw[i].x + raw[i].w, last.x, last.x + last.w) >= 0.5 * Math.max(1, Math.min(raw[i].w, last.w)));
+      if (Math.min(...g) < Math.max(...baseIdx)) continue;
+      const base = unionRects(baseIdx.map((i) => raw[i]));
       if (!(small.y < base.y) || small.h > CLUSTER_RULES.loneExponentMaxRatio * base.h) continue;
       if (bottom < base.y - CLUSTER_RULES.superRaiseFactor * base.h || bottom > base.y + 0.35 * base.h) continue;
       if (small.x < base.x + 0.5 * base.w) continue;

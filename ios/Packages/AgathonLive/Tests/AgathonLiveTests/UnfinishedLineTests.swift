@@ -55,6 +55,9 @@ struct UnfinishedLineTests {
         // a plus crossed at its middle is
         let plus = [digit, BrainRect(x: 34, y: 6, w: 1, h: 14), BrainRect(x: 28, y: 13, w: 13, h: 1)]
         #expect(LineShape.endsMidExpression(plus, answerAfterEquals: false))
+        // a crossed `7` (its stem slants, the bar across its middle) is not
+        let seven = [digit, BrainRect(x: 30, y: 0, w: 10, h: 26), BrainRect(x: 30, y: 12, w: 12, h: 1)]
+        #expect(!LineShape.endsMidExpression(seven, answerAfterEquals: false))
     }
 
     @Test func anEarlyReadNeverStartsOnALineThatStopsPartWay() {
@@ -62,7 +65,10 @@ struct UnfinishedLineTests {
         // `2x + 3 = 11 -`: past its `=`, but stopping on a bar
         let minus = BrainRect(x: all.map(\.maxX).max()! + 14, y: all[0].y + 13, w: 18, h: 1)
         #expect(LineShape.looksFinished(all, last: all.last!, answerAfterEquals: false))
-        #expect(!LineShape.looksFinished(all + [minus], last: minus, answerAfterEquals: false))
+        // its shape alone looks finished (past its `=`), as before; the early read refuses it because it
+        // stops part-way, and only while lines are held (`holdsUnfinished`, `readEarly`)
+        #expect(LineShape.looksFinished(all + [minus], last: minus, answerAfterEquals: false))
+        #expect(LineShape.endsMidExpression(all + [minus], answerAfterEquals: false))
     }
 
     // MARK: - the loop
@@ -99,7 +105,7 @@ struct UnfinishedLineTests {
         await h.pass(1_000)
         #expect(h.services.recognizeRequests.count == 2, "two reads for the line, not four")
         #expect(h.loop.lines.values.first?.latex == "2x + 3 = 11")
-        #expect(h.board.mark(on: "2x + 3 = 11") == nil || h.board.mark(on: "2x + 3 = 11") != .question)
+        #expect(h.board.mark(on: "2x + 3 = 11") == nil, "the kid's own first line heads its work: read whole, and no mark")
     }
 
     @Test func aHeldLineIsReadWhenTheKidStops() async throws {
