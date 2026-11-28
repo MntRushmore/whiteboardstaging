@@ -33,6 +33,7 @@ extension LiveLoop {
             }
             guard self.current(id, ticket, gen) else { return }
             guard let payload else {
+                self.unfinishedLines.remove(id)
                 self.applyUnknown(id)
                 return
             }
@@ -41,6 +42,7 @@ extension LiveLoop {
             self.lines[id]?.ink.hash = payload.hash
             if moveOnly && read && (prevHash == payload.hash || prevHash.isEmpty) {
                 // the same ink, moved: no read, its marks follow it
+                self.unfinishedLines.remove(id)
                 self.persistLine(id)
                 self.render(id, quiet: true)
                 return
@@ -60,6 +62,8 @@ extension LiveLoop {
         if case .recognize(let lid)? = lastFailure?.retry, lid == id { clearFailure() }
         rt[id]?.readRefused = false
         rt[id]?.unreadableShown = false
+        // held until now (it stopped part-way): from here it is being read
+        unfinishedLines.remove(id)
         reading.insert(id)
         let hash = payload.hash
         let started = scheduler.now

@@ -131,6 +131,15 @@ public final class LiveLoop: ObservableObject {
     var dirtyStrokes = Set<String>()
     var pendingRewrite = false
     var forceRecognize = Set<String>()
+    /// Hold a line that stops part-way (`3 +`, `36 + 2 =` with no answer wanted) instead of reading
+    /// half of it at the gate (`LineShape.endsMidExpression`). On by default.
+    public var holdsUnfinished = true
+    /// lines held: ink that stops part-way, not read yet. Read when the kid writes on and it no longer
+    /// stops part-way, when the kid stops (the settle), or when they ask (Help me, Solve it, Check).
+    /// Until then a held line counts as one being read (`awaitingRead`).
+    var unfinishedLines = Set<String>()
+    /// the next flush reads held lines whatever their shape
+    var releasesUnfinished = false
     var diagrams: [Diagram] = []
     /// the stacked sums in the ink (`clusterStrokes`' `stacks`), and where a stacked line's marks go
     /// (`LiveLoop+Stacks`)
@@ -430,6 +439,8 @@ public final class LiveLoop: ObservableObject {
         hints = []
         settler.reset()
         reading.removeAll()
+        unfinishedLines.removeAll()
+        releasesUnfinished = false
         dirtyStrokes.removeAll()
         forceRecognize.removeAll()
         offlineQueue.removeAll()
@@ -642,6 +653,8 @@ public struct LiveMetrics: Equatable, Sendable {
     public var readsEarlyCancelled = 0
     /// early reads that let the gate finish before its time
     public var earlyFlushes = 0
+    /// lines held at a gate because they stopped part-way (each a read not made then)
+    public var linesHeld = 0
     /// Solve asked → the tutor's first stroke of the steps
     public var solveFirstStep: [Double] = []
     /// Help me → a hint card worded on the iPad (`HintWording`)
