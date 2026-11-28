@@ -25,7 +25,7 @@
 import { all, create, version as mathjsVersion } from "mathjs";
 import type { TLShapeId } from "tldraw";
 import { createEngine } from "@/lib/live/engine";
-import { arithmeticOf, bracketLine, isArithmetic, isStackRead, judgeLine, MISREAD_STACK, STACK_RING_CONFIDENCE } from "@/lib/live/engine/columnWork";
+import { arithmeticOf, bracketLine, isArithmetic, isStackRead, judgeLine, MISREAD_STACK, STACK_RING_CONFIDENCE, systemSolution } from "@/lib/live/engine/columnWork";
 import { againstProblem, answerWrittenAgain, parseStacked, rowPlaces, stackedAnalysis, workStacked } from "@/lib/live/engine/columnArithmetic";
 import { answerAfterRestatedEnd, inkLeadsWithMinus, inkTimesDots, leadingSigns, readVariants, readYoungHand, rightAnswerTo, withTrailingTimesDot } from "@/lib/live/youngHand";
 import type { AnalyzeContext, GraphForOptions, HelpMode, InkLine, InkStroke, LineAnalysis, LiveEngine, Rect } from "@/lib/live/contracts";
@@ -198,7 +198,9 @@ export function judgeLineOf(args: JudgeLineArgs): LineAnalysis {
   const arithmetic = arithmeticOf(problem);
   const above = Array.isArray(args.above) ? args.above.filter((l) => typeof l === "string") : [];
   const beside = args.beside && arithmetic && arithmetic.length === 1 ? answerAfterRestatedEnd(args.latex, arithmetic[0]) : null;
-  return judgeLine(engine(), args.latex, { ctx, arithmetic, above, slip: args.slip, beside, posed: args.posed === true && problem.length === 1 });
+  // a system the tutor posed: its working is judged at its solution (`judgeInSystem`)
+  const system = arithmetic ? null : systemSolution(engine(), problem);
+  return judgeLine(engine(), args.latex, { ctx, arithmetic, above, slip: args.slip, beside, posed: args.posed === true && problem.length === 1, system });
 }
 
 /**

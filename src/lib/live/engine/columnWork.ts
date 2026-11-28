@@ -23,6 +23,7 @@ import type { AnalyzeContext, HelpMode, LineAnalysis, LiveEngine } from "../cont
 import { withoutOperationNotes } from "./annotations";
 import { readVariants } from "../youngHand";
 import { parseStacked, stackedAnalysis, workStacked } from "./columnArithmetic";
+import { substituteLatex } from "./systems";
 
 /** A number, as a young student writes an answer: `14`, `-3`, `2.5`, `\frac{3}{4}`, `3/4` (an `=` before it allowed). */
 const BARE_NUMBER = /^\s*=?\s*-?\s*(?:\d+(?:\.\d+)?|\\frac\s*\{\s*\d+\s*\}\s*\{\s*\d+\s*\}|\d+\s*\/\s*\d+)\s*$/;
@@ -164,6 +165,74 @@ export interface WorkInput {
    * line): `y = 2x + 9` under `y - 5 = 2(x + 2)` answers it (`answersBySimplestForm`).
    */
   posed?: boolean;
+  /**
+   * The column's problem is a system the tutor posed (`systemSolution`): each letter's value at its one
+   * solution. A line in those letters is judged by whether it holds there (`judgeInSystem`).
+   */
+  system?: Readonly<Record<string, string>> | null;
+}
+
+/** `x = 2`, `y = -\frac{3}{2}`: a letter given a plain value (a system solver's last steps, a student's answer). */
+const ASSIGNED = /^\s*([a-zA-Z])\s*=\s*(-?\s*(?:\d+(?:\.\d+)?|\\frac\s*\{\s*-?\d+\s*\}\s*\{\s*\d+\s*\}))\s*$/;
+
+/** The letters of a line (never those of a command such as `\frac`, `\sqrt`, `\times`). */
+function lettersOf(latex: string): Set<string> {
+  return new Set(latex.replace(/\\[a-zA-Z]+/g, " ").match(/[a-zA-Z]/g) ?? []);
+}
+
+const systemCache = new Map<string, Readonly<Record<string, string>> | null>();
+
+/**
+ * The value of each letter of a system the tutor posed: two or three equations, together in two or
+ * three letters, with one solution (`solveFromLines`, the solver Solve it uses). Null for anything
+ * else (one relation, an inequality, a system with no or many solutions, an engine without the solver).
+ */
+export function systemSolution(engine: LiveEngine, problem: readonly string[] | null | undefined): Readonly<Record<string, string>> | null {
+  if (!problem || problem.length < 2 || problem.length > 3 || !engine.solveFromLines) return null;
+  if (!problem.every((l) => /=/.test(l) && !/[<>]|\\(?:le|ge|leq|geq|ne|neq)(?![a-zA-Z])/.test(l))) return null;
+  const key = problem.join(";");
+  if (systemCache.has(key)) return systemCache.get(key)!;
+  const letters = new Set(problem.flatMap((l) => [...lettersOf(l)]));
+  let out: Record<string, string> | null = null;
+  if (letters.size >= 2 && letters.size <= 3) {
+    const values: Record<string, string> = {};
+    for (const step of engine.solveFromLines(problem)?.steps ?? []) {
+      const m = ASSIGNED.exec(step);
+      if (m) values[m[1]] = m[2].replace(/\s+/g, "");
+    }
+    if ([...letters].every((v) => v in values)) out = values;
+  }
+  if (systemCache.size > 50) systemCache.clear();
+  systemCache.set(key, out);
+  return out;
+}
+
+/**
+ * A line of a system's working that the line above cannot judge (`3x + 2x + 1 = 11` after
+ * `y = 2x + 1` and `3x + y = 11`: the substitution, in x alone; `y = 5` once x is found): right when
+ * it holds at the system's solution, wrong when it does not — the solution's values put in, the
+ * line is a true or false statement of numbers. One relation, only the system's letters. Solved
+ * once every letter has been given its value in this line and the ones above. Null: not such a line.
+ */
+function judgeInSystem(engine: LiveEngine, latex: string, system: Readonly<Record<string, string>>, mode: HelpMode, above: readonly string[]): LineAnalysis | null {
+  const letters = lettersOf(latex);
+  if (letters.size === 0 || ![...letters].every((v) => v in system)) return null;
+  if ((latex.match(/=/g) ?? []).length !== 1 || /[<>?]|\\(?:le|ge|leq|geq|ne|neq|text)(?![a-zA-Z])/.test(latex)) return null;
+  const holds = (line: string) => engine.analyzeLine(substituteLatex(line, system), { mode });
+  const r = holds(latex);
+  if (r.kind !== "equation" || (r.verdict !== "ok" && r.verdict !== "mismatch")) return null;
+  if (r.verdict === "mismatch") return { kind: "equation", math: "", resultLatex: "", verdict: "mismatch", note: "" };
+  return { kind: "equation", math: "", resultLatex: "", verdict: "ok", note: "", solved: systemSolved(engine, latex, system, mode, above) };
+}
+
+/** Every letter of the system given its value, right, in this line or one above (`x = 2`, then `y = 5`). */
+function systemSolved(engine: LiveEngine, latex: string, system: Readonly<Record<string, string>>, mode: HelpMode, above: readonly string[]): boolean {
+  const given = new Set<string>();
+  for (const line of [...above, latex]) {
+    const m = ASSIGNED.exec(line);
+    if (m && m[1] in system && engine.analyzeLine(substituteLatex(line, system), { mode }).verdict === "ok") given.add(m[1]);
+  }
+  return Object.keys(system).every((v) => given.has(v));
 }
 
 /** The line judged in its column (see the file comment). Never throws past the engine's own guard. */
@@ -244,6 +313,16 @@ export function judgeLine(engine: LiveEngine, latex: string, input: WorkInput): 
       if (answer.verdict === "ok") a = { ...answer, bareAnswer: true };
     }
   }
+  if (input.system && !input.given && a.verdict === "none") {
+    // a system's working (`judgeInSystem`): the substitution, the other letter found
+    const judged = judgeInSystem(engine, latex, input.system, ctx.mode, input.above);
+    // under a slip it only ever ticks: a wrong line there is the slip carried on (ringed already),
+    // even when the slip is read so the carry cannot be seen (two lines merged in a big hand)
+    if (judged && !(judged.verdict === "mismatch" && input.slip)) a = { ...a, verdict: judged.verdict, solved: judged.solved };
+  } else if (input.system && a.solved) {
+    // `x = 2` solves the line above it, not the system: solved once every letter is found
+    a = { ...a, solved: systemSolved(engine, latex, input.system, ctx.mode, input.above) };
+  }
   if (a.verdict === "ok" && !a.solved && !input.arithmetic && answersBySimplestForm(a, ctx, input.posed === true)) a = { ...a, solved: true };
   if (a.verdict !== "mismatch" || a.solved) return a;
   // not right from the last right line: carried on from the slip right above it? Then the
@@ -311,6 +390,7 @@ export function judgeColumn(engine: LiveEngine, column: WorkColumn, mode: HelpMo
     heads.push(engine.analyzeLine(latex, { previous, original, mode }));
   }
   const { lines } = column;
+  const system = systemSolution(engine, problem);
   const out: (LineAnalysis | null)[] = [];
   for (let i = 0; i < lines.length; i++) {
     const latex = lines[i];
@@ -346,6 +426,7 @@ export function judgeColumn(engine: LiveEngine, column: WorkColumn, mode: HelpMo
         above: lines.slice(0, i).filter((l) => l && !isStackRead(l)),
         slip: last && isSlip(last) ? last : undefined,
         posed: problem !== null && problem.length === 1,
+        system,
       }),
     );
   }
