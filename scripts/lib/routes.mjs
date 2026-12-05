@@ -105,6 +105,7 @@ export const NO_BODY_ROUTES = Object.freeze([
   "src/app/api/start/ink/route.ts", // GET only, static
   "src/app/api/app/attest/challenge/route.ts", // POST with an empty body: mints a one-time challenge
   "src/app/api/live/lecture/token/route.ts", // POST with an empty body: mints a speech-to-text token for the caller
+  "src/app/api/live/reader-token/route.ts", // POST with an empty body: mints a Mathpix strokes-session token for the caller
   "src/app/api/health/route.ts", // GET only
   "src/app/api/cron/trial-reminders/route.ts", // GET only (Vercel cron); ?dryRun=1 is a query param
   "src/app/api/email/welcome/route.ts", // POST with an empty body: the server decides who and whether
@@ -758,6 +759,16 @@ export const API_ROUTES = Object.freeze([
     limit: "liveProof",
     body: "zod",
     purpose: "Live Math: two-column proofs — a proof's figure read (crop -> points and lines), or one next row the engine's planner could not find (checked on the client)",
+    status: "active",
+  },
+  {
+    path: "/api/live/reader-token",
+    file: "src/app/api/live/reader-token/route.ts",
+    methods: ["POST"],
+    auth: "user",
+    limit: "liveReaderToken",
+    body: "none",
+    purpose: "Live Math: a 5-minute Mathpix app token with a strokes session, for the iPad's direct reads (LIVE_DIRECT_READER, off by default)",
     status: "active",
   },
   {

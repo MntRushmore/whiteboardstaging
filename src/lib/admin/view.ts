@@ -394,6 +394,7 @@ export const ROUTE_LABELS: Record<string, { label: string; metered: boolean }> =
   "live/lecture": { label: "Lecture director", metered: true },
   "live/sketch": { label: "Lecture drawings", metered: true },
   "live/listen": { label: "Lecture listening", metered: true },
+  "live/reader": { label: "Handwriting reading (direct sessions)", metered: true },
   "live/title": { label: "Board naming", metered: false },
 };
 
@@ -412,6 +413,7 @@ export function normalizeRoute(route: string): string {
     .replace(/\/+$/, "");
   if (r === "live/lecture/sketch") return "live/sketch";
   if (r === "live/lecture/token") return "live/listen";
+  if (r === "live/reader-token") return "live/reader";
   // Ask (POST /api/live/ask) is metered as the board chat it replaces
   if (r === "live/ask") return "live/chat";
   return r;

@@ -492,8 +492,36 @@ export const CapabilitiesResponseSchema = z.object({
   recognizer: z.enum(["mathpix", "vision"]),
   liveEnabled: z.boolean(),
   models: z.object({ check: z.string(), solve: z.string(), vision: z.string() }),
+  /**
+   * The iPad may read lines straight from Mathpix with a token from POST /api/live/reader-token
+   * (`LIVE_DIRECT_READER=mathpix-session`; docs/IPAD-SPEED.md). Absent: off, read through this route.
+   */
+  directReader: z.literal("mathpix-session").optional(),
 });
 export type CapabilitiesResponse = z.infer<typeof CapabilitiesResponseSchema>;
+
+/**
+ * POST /api/live/reader-token (no body): a short-lived Mathpix app token with a strokes session, for
+ * the iPad to read its lines with straight from Mathpix (docs/IPAD-SPEED.md). The token can only call
+ * Mathpix's recognizers (no account data, no PDFs, no history) and dies at `expiresAt`; the
+ * server's key never leaves the server.
+ */
+export const ReaderTokenResponseSchema = z.object({
+  provider: z.literal("mathpix"),
+  /** Mathpix's `app_token` (the `app_token` header) */
+  appToken: z.string().min(1),
+  /** Mathpix's `strokes_session_id` (in each v3/strokes body): the reads are billed as one session */
+  strokesSessionId: z.string().min(1),
+  /** where the reads go */
+  url: z.string().url(),
+  /** epoch ms when to stop using it (a little before Mathpix's own expiry) */
+  expiresAt: z.number(),
+  /** the body fields every read carries (privacy, rotation): the app sends them as given */
+  options: z.record(z.string(), z.unknown()),
+});
+export type ReaderTokenResponse = z.infer<typeof ReaderTokenResponseSchema>;
+/** The `error` of POST /api/live/reader-token's 503 when direct reads are off: read through /api/live/recognize. */
+export const DIRECT_READER_OFF = "direct_reader_off";
 
 export const CheckLineSchema = z.object({
   id: z.string().min(1).max(64),
@@ -832,6 +860,15 @@ export const LIVE_RATE_LIMITS = {
   liveAskHistory: { limit: 30, windowMs: 60_000 },
   /** what Ask remembers (GET and DELETE /api/live/ask/memory): the account and Family pages */
   liveAskMemory: { limit: 20, windowMs: 60_000 },
+  /**
+   * The iPad's direct reads (POST /api/live/reader-token): one Mathpix strokes session lives 5
+   * minutes, and the app asks for the next shortly before it ends, so one a few minutes is the
+   * rhythm; a few a minute covers a reconnect or a new board. Each session is a fixed Mathpix price
+   * however many lines it reads, so the day's cap (`liveReaderTokenDay`, 16 hours of writing) is
+   * what bounds one account's bill.
+   */
+  liveReaderToken: { limit: 6, windowMs: 60_000 },
+  liveReaderTokenDay: { limit: 200, windowMs: 86_400_000 },
 } as const;
 export type LiveRateLimitRoute = keyof typeof LIVE_RATE_LIMITS;
 

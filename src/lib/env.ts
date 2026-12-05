@@ -60,6 +60,11 @@ const envSchema = z.object({
   // with Mathpix v3/text beside the strokes read when the board asks (`secondOpinion`), and says
   // whether the two agree. Off by default: one more Mathpix call per line.
   RECOGNIZE_SECOND_OPINION: optionalString,
+  // The iPad reads its lines straight from Mathpix (docs/IPAD-SPEED.md): "mathpix-session" lets
+  // POST /api/live/reader-token mint a short-lived Mathpix app token with a strokes session, and
+  // GET /api/live/recognize says so (`directReader`). Unset (the default) or anything else: off, and
+  // every read goes through /api/live/recognize as before.
+  LIVE_DIRECT_READER: optionalString,
 
   // ElevenLabs: lecture mode's realtime speech-to-text (Scribe) and read aloud's voice
   // (POST /api/live/speak). Unset: the browser's own recognizer and voice.
@@ -212,6 +217,17 @@ export function getCropReader(): CropReader {
  */
 export function getSecondOpinion(): "mathpix-text" | null {
   return getServerEnv().RECOGNIZE_SECOND_OPINION?.trim().toLowerCase() === "mathpix-text" ? "mathpix-text" : null;
+}
+
+/**
+ * `LIVE_DIRECT_READER`: only the literal `mathpix-session` turns on the iPad's direct reads (a Mathpix
+ * app token with a strokes session from POST /api/live/reader-token; docs/IPAD-SPEED.md), and only
+ * with Mathpix configured. Anything else, including unset, is off: the app reads through
+ * /api/live/recognize as before.
+ */
+export function getDirectReader(): "mathpix-session" | null {
+  if (getServerEnv().LIVE_DIRECT_READER?.trim().toLowerCase() !== "mathpix-session") return null;
+  return hasMathpix() ? "mathpix-session" : null;
 }
 
 /**

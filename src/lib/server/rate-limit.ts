@@ -83,6 +83,8 @@ export const LIMITS = {
   liveTitle: LIVE_RATE_LIMITS.liveTitle,
   liveAskHistory: LIVE_RATE_LIMITS.liveAskHistory,
   liveAskMemory: LIVE_RATE_LIMITS.liveAskMemory,
+  liveReaderToken: LIVE_RATE_LIMITS.liveReaderToken,
+  liveReaderTokenDay: LIVE_RATE_LIMITS.liveReaderTokenDay,
   // Ask's exchange moving with a screen the tutor started (POST /api/live/ask/history/move): at
   // most one per ask, and asks are `liveChat`'s 12 a minute; uncharged writes of the caller's own rows.
   liveAskMove: { limit: 20, windowMs: MINUTE },

@@ -69,6 +69,11 @@ export const ROUTE_COSTS = {
   "live/sketch": 4,
   // Lecture mode: one realtime speech-to-text session opened (a single-use recognizer token).
   "live/listen": 1,
+  // The iPad's direct reads: one 5-minute Mathpix strokes session (POST /api/live/reader-token),
+  // however many lines it reads. Mathpix bills a session at five plain reads ($0.01 against $0.002),
+  // and an active writer reads 20-50 lines' worth in five minutes, so 5 ink a session is about what a
+  // read a line costs today for a kid who writes a little, and less for one who writes a lot.
+  "live/reader": 5,
   // The operator's OpenRouter balance (GET /api/credits): free, and not about the student's ink.
   credits: 0,
   "config/status": 0,
