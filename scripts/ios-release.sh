@@ -68,6 +68,8 @@ elif [ $BUMP = 1 ]; then
 else
   (cd "$IOS" && xcodegen --quiet)
 fi
+# the on-device reader's licence and assets (gitignored; without them the app ships with the reader off)
+"$ROOT/scripts/ios-myscript-setup.sh" || echo "ios-release: note: no on-device reader in this build" >&2
 VB=$("$ROOT/scripts/ios-bump-build.sh" --show)
 VERSION=${VB% (*}; BUILD=${VB##*(}; BUILD=${BUILD%)}
 OUT=${OUT:-$ROOT/build/ios-release/$VERSION-$BUILD}

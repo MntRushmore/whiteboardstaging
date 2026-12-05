@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0109CEB84F9F6D8D69087838 /* AgathonStore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A88AEAB98272D9FC51B26E0 /* AgathonStore */; };
 		0F4974321B0C9326DBED5994 /* AgathonSAT in Frameworks */ = {isa = PBXBuildFile; productRef = 413047AFB6192C4CD7763619 /* AgathonSAT */; };
+		282D8B64D5DA0EF9163D7248 /* AgathonMyScript in Frameworks */ = {isa = PBXBuildFile; productRef = BED9D26EC38D692B5515E016 /* AgathonMyScript */; };
 		2E48E6AE82AC7FE028DA3904 /* AgathonKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2EBB9398B5E77B93B1939A1D /* AgathonKit */; };
 		569333189A76680A35C74B67 /* AgathonBoard in Frameworks */ = {isa = PBXBuildFile; productRef = 473BF604BAF84ABCD8CE679D /* AgathonBoard */; };
 		6CC073C52FF8D7A3F808FEFA /* AgathonBrain in Frameworks */ = {isa = PBXBuildFile; productRef = 065FF0609EBF448976CCA0A0 /* AgathonBrain */; };
@@ -50,6 +51,7 @@
 		9D638D0D1FC47406A44F456F /* AgathonStore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AgathonStore; path = Packages/AgathonStore; sourceTree = SOURCE_ROOT; };
 		A46533837B7C9C2DDA13FE58 /* AgathonOnboarding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AgathonOnboarding; path = Packages/AgathonOnboarding; sourceTree = SOURCE_ROOT; };
 		B01D1E6F2042A25FBFFD6CCE /* AgathonDesign */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AgathonDesign; path = Packages/AgathonDesign; sourceTree = SOURCE_ROOT; };
+		B0C8ABC415FC389103A31683 /* AgathonMyScript */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AgathonMyScript; path = Packages/AgathonMyScript; sourceTree = SOURCE_ROOT; };
 		CE983F8DAA96BC98FD85A35F /* AgathonSAT */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AgathonSAT; path = Packages/AgathonSAT; sourceTree = SOURCE_ROOT; };
 		DE349BD35DF38F4B559CC448 /* AgathonLive */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AgathonLive; path = Packages/AgathonLive; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -113,6 +115,7 @@
 				C9BEC5E41A4B39FBF7AEFF4E /* AgathonAsk in Frameworks */,
 				EB7573BE79ED12E4BD60CA60 /* AgathonOnboarding in Frameworks */,
 				0F4974321B0C9326DBED5994 /* AgathonSAT in Frameworks */,
+				282D8B64D5DA0EF9163D7248 /* AgathonMyScript in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -129,6 +132,7 @@
 				B01D1E6F2042A25FBFFD6CCE /* AgathonDesign */,
 				52F39C285070ACC0A0DDBD65 /* AgathonKit */,
 				DE349BD35DF38F4B559CC448 /* AgathonLive */,
+				B0C8ABC415FC389103A31683 /* AgathonMyScript */,
 				A46533837B7C9C2DDA13FE58 /* AgathonOnboarding */,
 				CE983F8DAA96BC98FD85A35F /* AgathonSAT */,
 				9D638D0D1FC47406A44F456F /* AgathonStore */,
@@ -210,6 +214,7 @@
 			buildConfigurationList = 0CEC0E527B0BAB0F35E2E877 /* Build configuration list for PBXNativeTarget "Agathon" */;
 			buildPhases = (
 				AB93DE89234AACDEA63A4AFB /* Sources */,
+				86333E3D32E58B0318114E3C /* MyScript secrets */,
 				D050C597F829EA1279D6D16C /* Resources */,
 				9093A3D5D667E2B52637B74A /* Frameworks */,
 			);
@@ -233,6 +238,7 @@
 				B0B4A7F5C5ECA3E081660D3B /* AgathonAsk */,
 				43C1740DD3E8938BA7BABDC9 /* AgathonOnboarding */,
 				413047AFB6192C4CD7763619 /* AgathonSAT */,
+				BED9D26EC38D692B5515E016 /* AgathonMyScript */,
 			);
 			productName = Agathon;
 			productReference = 73B45906A59F544D6AB84716 /* Agathon.app */;
@@ -279,6 +285,7 @@
 				48317AF34E3FBADC02B7CFC5 /* XCLocalSwiftPackageReference "Packages/AgathonDesign" */,
 				F912F11CC2BAD2680486BC66 /* XCLocalSwiftPackageReference "Packages/AgathonKit" */,
 				9106872B2EA9CF9CC1B4BFD8 /* XCLocalSwiftPackageReference "Packages/AgathonLive" */,
+				46D56ACAB1BB3D72240AE00C /* XCLocalSwiftPackageReference "Packages/AgathonMyScript" */,
 				E21FF80F4B376E5F4DF3CD33 /* XCLocalSwiftPackageReference "Packages/AgathonOnboarding" */,
 				0E9163C51152913E0998AE93 /* XCLocalSwiftPackageReference "Packages/AgathonSAT" */,
 				8A43253F3FEEA7A30D570593 /* XCLocalSwiftPackageReference "Packages/AgathonStore" */,
@@ -319,6 +326,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		86333E3D32E58B0318114E3C /* MyScript secrets */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "MyScript secrets";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "SRC=\"${SRCROOT}/Support/Secrets\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nrm -rf \"$DST/recognition-assets\" \"$DST/myscript.cert\"\nif [ -s \"$SRC/myscript.cert\" ] && [ -f \"$SRC/recognition-assets/conf/math2.conf\" ]; then\n  cp \"$SRC/myscript.cert\" \"$DST/myscript.cert\"\n  mkdir -p \"$DST/recognition-assets\"\n  cp -R \"$SRC/recognition-assets/conf\" \"$SRC/recognition-assets/resources\" \"$DST/recognition-assets/\"\n  echo \"MyScript: licence and math2 assets copied in\"\nelse\n  echo \"MyScript: no licence or assets in Support/Secrets (scripts/ios-myscript-setup.sh): no on-device reader in this build\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		6772210168E72E925303B4D0 /* Sources */ = {
@@ -451,6 +480,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Support/Agathon-Debug.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Support/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -473,6 +503,7 @@
 				CODE_SIGN_ENTITLEMENTS = Support/Agathon.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Support/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -653,6 +684,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/AgathonAsk;
 		};
+		46D56ACAB1BB3D72240AE00C /* XCLocalSwiftPackageReference "Packages/AgathonMyScript" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/AgathonMyScript;
+		};
 		48317AF34E3FBADC02B7CFC5 /* XCLocalSwiftPackageReference "Packages/AgathonDesign" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/AgathonDesign;
@@ -727,6 +762,10 @@
 		B99AD4C37DA95662CA301E92 /* AgathonDesign */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AgathonDesign;
+		};
+		BED9D26EC38D692B5515E016 /* AgathonMyScript */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AgathonMyScript;
 		};
 		E48185E5D2DBCE33B0703C64 /* AgathonLive */ = {
 			isa = XCSwiftPackageProductDependency;

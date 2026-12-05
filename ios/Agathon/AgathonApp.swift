@@ -1,4 +1,6 @@
 import AgathonKit
+import AgathonLive
+import AgathonMyScript
 import AgathonStore
 import SwiftUI
 
@@ -13,6 +15,9 @@ struct AgathonApp: App {
         let backend = AgathonBackend(release: AppConfig.release)
         _backend = State(initialValue: backend)
         _planStore = State(initialValue: PlanStore(backend: backend))
+        // The on-device reader (docs/ONDEVICE-READER.md), when the build carries MyScript's licence and
+        // assets. Nothing of it runs until a board's mode (the server's, or an admin's) turns it on.
+        OnDeviceReaders.shared = MyScriptReader.fromBundle()
     }
 
     var body: some Scene {

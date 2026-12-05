@@ -203,6 +203,13 @@ final class BoardScreenModel: ObservableObject {
             tutor.start()
         }
         if let practice = request.practice { writePractice(practice, with: tutor) }
+        // an admin's own choice for the on-device reader on this iPad (Account → On-device reader (test))
+        if let mode = OnDeviceSettings.override {
+            Task { @MainActor [weak tutor] in
+                guard await PictureTutorAccess.isAdmin(backend), let tutor else { return }
+                tutor.loop.setOnDeviceOverride(mode)
+            }
+        }
     }
 
     /// The picture tutor on this board, on the real route (or, in Debug with `pictureTutor.stub`, the stub).
