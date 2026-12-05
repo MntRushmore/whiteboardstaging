@@ -27,22 +27,24 @@ struct OnDeviceReaderPage: View {
                         .foregroundStyle(DS.Color.inkSecondary)
                 }
             }
-            AreaCard("This build") {
-                Text(OnDeviceReaders.shared == nil
-                     ? "No reader in this build: it was made without MyScript's licence and assets (scripts/ios-myscript-setup.sh). Every line goes to Mathpix."
-                     : "The reader is in this build. It starts the first time a board's mode needs it; MyScript checks its licence online then.")
+            AreaCard("This iPad's reader") {
+                Text(Self.status((OnDeviceReaders.shared as? PreparedOnDeviceReader)?.state))
                     .dsFont(.callout)
                     .foregroundStyle(DS.Color.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                if let failure = (OnDeviceReaders.shared as? MyScriptReader)?.failure {
-                    Text("It failed: \(failure).")
-                        .dsFont(.caption)
-                        .foregroundStyle(DS.Color.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
         }
         .accessibilityIdentifier("ondevice.page")
+    }
+
+    static func status(_ state: PreparedOnDeviceReader.State?) -> String {
+        switch state {
+        case nil: return "No reader on this iPad. Every line goes to Mathpix."
+        case .idle: return "Not started. The first board whose mode needs it fetches the licence from the server and downloads the recognition assets (about 14 MB); Mathpix reads meanwhile."
+        case .preparing: return "Getting ready: the licence and the recognition assets. Mathpix reads meanwhile."
+        case .ready: return "Ready. MyScript checks its licence online now and then."
+        case let .failed(why): return "It could not start (\(why)). Mathpix reads every line; it tries again in a few minutes."
+        }
     }
 
     static func words(_ choice: String) -> String {

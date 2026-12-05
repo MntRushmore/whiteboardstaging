@@ -1,4 +1,5 @@
 import AgathonBrain
+import AgathonKit
 import AgathonLive
 import Foundation
 import Testing
@@ -21,10 +22,23 @@ struct MyScriptReaderTests {
     @Test func noLicenceNoReader() throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("myscript-none-\(UUID().uuidString)")
         #expect(MyScriptReader.fromFiles(certificate: tmp.appendingPathComponent("myscript.cert"), assets: tmp) == nil)
-        #expect(MyScriptReader.fromBundle(Bundle(for: Probe.self)) == nil, "a bundle without the secrets: no reader, the app as before")
     }
 
-    final class Probe {}
+    /// The app's reader without a licence on offer (the server's switch off for this user): it reads
+    /// nothing, says why, and never touches the SDK.
+    @Test func theAppsReaderWithNoLicenceOnOfferReadsNothing() async throws {
+        let api = APIClient(baseURL: URL(string: "http://127.0.0.1:9")!, token: { nil }) // signed out: no request is made
+        let reader = MyScriptSupply.reader(api: api, store: NoStore())
+        #expect(reader.state == .idle, "nothing is asked for until a board wants it")
+        #expect(reader.beginLine(mmPerUnit: 0.2) == nil, "not ready: Mathpix reads")
+        #expect(await reader.ready() == false)
+        guard case .failed = reader.state else { Issue.record("\(reader.state)"); return }
+    }
+
+    struct NoStore: OnDeviceLicenceStore {
+        func load() -> OnDeviceLicence? { nil }
+        func save(_ licence: OnDeviceLicence) {}
+    }
 
     /// The licence and assets from the bench's environment, when given.
     static func licensed(extra: [String: String] = [:]) -> MyScriptReader? {

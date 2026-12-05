@@ -6,12 +6,18 @@ import os
 /// MyScript iink's maths Recognizer as the iPad's on-device reader (docs/ONDEVICE-READER.md).
 ///
 /// - One engine for the app, made the first time a line is read (never at launch: with the mode `off`
-///   nothing of the SDK runs, and it makes no licence check). The certificate and the `math2`
-///   recognition assets come from the app's bundle (`fromBundle`) or, for the bench, from files.
+///   nothing of the SDK runs, and it makes no licence check). The certificate comes from the server at
+///   run time and the `math2` recognition assets from On-Demand Resources (`MyScriptSupply`), or, for
+///   the tests and the bench, from files.
 /// - One `Math` Recognizer per line being written, fed the kid's strokes as they land; its read (the
 ///   JIIX's LaTeX label) once it is idle.
 /// - Every SDK call on one serial queue, off the main thread; recognition itself runs on the engine's
 ///   one recognition thread (`max-recognition-thread-count` 1, as MyScript advises for incremental ink).
+public struct MyScriptFailure: Error, CustomStringConvertible, Equatable {
+    public var reason: String
+    public var description: String { reason }
+}
+
 public final class MyScriptReader: OnDeviceMathReader, @unchecked Sendable {
     static let log = Logger(subsystem: "app.agathon.ios", category: "myscript")
 
@@ -43,22 +49,26 @@ public final class MyScriptReader: OnDeviceMathReader, @unchecked Sendable {
         self.extra = extra
     }
 
-    /// The bundle's names for the licence and the assets (`scripts/ios-myscript-setup.sh` writes them to
-    /// ios/Support/Secrets; the app's "MyScript secrets" build phase copies them in).
-    public static let certificateName = "myscript.cert"
+    /// The assets' folder name (in the app: an On-Demand Resources tag's, `MyScriptAssets`).
     public static let assetsFolder = "recognition-assets"
 
-    /// The reader, when the app carries a licence and the math2 assets; nil otherwise (the app then runs
-    /// exactly as before, Mathpix alone).
-    public static func fromBundle(_ bundle: Bundle = .main) -> MyScriptReader? {
-        guard let res = bundle.resourceURL else { return nil }
-        return fromFiles(certificate: res.appendingPathComponent(certificateName), assets: res.appendingPathComponent(assetsFolder))
+    /// Whether `folder` holds the math2 assets.
+    public static func hasAssets(_ folder: URL) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent("conf/math2.conf").path)
+            && FileManager.default.fileExists(atPath: folder.appendingPathComponent("resources/math/math-sr.res").path)
+    }
+
+    /// Starts the engine now (the licence checked, the assets loaded), off the main thread; throws why it
+    /// could not. The app's reader is made only once this has worked.
+    public func start() async throws {
+        let ok: Bool = await withCheckedContinuation { cont in
+            queue.async { cont.resume(returning: self.engineNow() != nil) }
+        }
+        if !ok { throw MyScriptFailure(reason: failure ?? "the engine did not start") }
     }
 
     public static func fromFiles(certificate: URL, assets: URL, extra: [String: String] = [:]) -> MyScriptReader? {
-        guard let data = try? Data(contentsOf: certificate), !data.isEmpty,
-              FileManager.default.fileExists(atPath: assets.appendingPathComponent("conf/math2.conf").path),
-              FileManager.default.fileExists(atPath: assets.appendingPathComponent("resources/math/math-sr.res").path) else { return nil }
+        guard let data = try? Data(contentsOf: certificate), !data.isEmpty, hasAssets(assets) else { return nil }
         return MyScriptReader(certificate: data, assets: assets, extra: extra)
     }
 

@@ -11,6 +11,7 @@
 		0F4974321B0C9326DBED5994 /* AgathonSAT in Frameworks */ = {isa = PBXBuildFile; productRef = 413047AFB6192C4CD7763619 /* AgathonSAT */; };
 		282D8B64D5DA0EF9163D7248 /* AgathonMyScript in Frameworks */ = {isa = PBXBuildFile; productRef = BED9D26EC38D692B5515E016 /* AgathonMyScript */; };
 		2E48E6AE82AC7FE028DA3904 /* AgathonKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2EBB9398B5E77B93B1939A1D /* AgathonKit */; };
+		36A807BECF07C5906C3FCE8C /* recognition-assets in Resources */ = {isa = PBXBuildFile; fileRef = 28832D032C48D198957A1E34 /* recognition-assets */; settings = {ASSET_TAGS = ("myscript-math2", ); }; };
 		569333189A76680A35C74B67 /* AgathonBoard in Frameworks */ = {isa = PBXBuildFile; productRef = 473BF604BAF84ABCD8CE679D /* AgathonBoard */; };
 		6CC073C52FF8D7A3F808FEFA /* AgathonBrain in Frameworks */ = {isa = PBXBuildFile; productRef = 065FF0609EBF448976CCA0A0 /* AgathonBrain */; };
 		C9BEC5E41A4B39FBF7AEFF4E /* AgathonAsk in Frameworks */ = {isa = PBXBuildFile; productRef = B0B4A7F5C5ECA3E081660D3B /* AgathonAsk */; };
@@ -40,6 +41,7 @@
 
 /* Begin PBXFileReference section */
 		20DA749408029D9321D33673 /* AgathonUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AgathonUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		28832D032C48D198957A1E34 /* recognition-assets */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "recognition-assets"; path = "Support/Secrets/recognition-assets"; sourceTree = SOURCE_ROOT; };
 		2F12BF8AD1DEF01F2D9518BA /* AgathonSync */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AgathonSync; path = Packages/AgathonSync; sourceTree = SOURCE_ROOT; };
 		4D33C03C523F7A51E528AB79 /* AgathonBoard */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AgathonBoard; path = Packages/AgathonBoard; sourceTree = SOURCE_ROOT; };
 		52F39C285070ACC0A0DDBD65 /* AgathonKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AgathonKit; path = Packages/AgathonKit; sourceTree = SOURCE_ROOT; };
@@ -122,6 +124,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		10EF673D0CB0317F3996508B /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				4C1F79DEA7A1496719EEEE25 /* Secrets */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
 		42282519D0B88BE08E234730 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
@@ -141,6 +151,14 @@
 			path = Packages;
 			sourceTree = "<group>";
 		};
+		4C1F79DEA7A1496719EEEE25 /* Secrets */ = {
+			isa = PBXGroup;
+			children = (
+				28832D032C48D198957A1E34 /* recognition-assets */,
+			);
+			path = Secrets;
+			sourceTree = "<group>";
+		};
 		6F5D81931FF58E462342C46C = {
 			isa = PBXGroup;
 			children = (
@@ -148,6 +166,7 @@
 				1C6AD33D2419FA9A7CDDF686 /* AgathonTests */,
 				4E84E0D3451671B9EC6DD8F8 /* AgathonUITests */,
 				42282519D0B88BE08E234730 /* Packages */,
+				10EF673D0CB0317F3996508B /* Support */,
 				91050FF09E3453A6A60CF333 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -213,8 +232,8 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 0CEC0E527B0BAB0F35E2E877 /* Build configuration list for PBXNativeTarget "Agathon" */;
 			buildPhases = (
+				A25726A3F0D11AA3FA84129C /* MyScript assets folder */,
 				AB93DE89234AACDEA63A4AFB /* Sources */,
-				86333E3D32E58B0318114E3C /* MyScript secrets */,
 				D050C597F829EA1279D6D16C /* Resources */,
 				9093A3D5D667E2B52637B74A /* Frameworks */,
 			);
@@ -267,6 +286,9 @@
 						ProvisioningStyle = Automatic;
 					};
 				};
+				knownAssetTags = (
+					"myscript-math2",
+				);
 			};
 			buildConfigurationList = 94FE928CD30938183D96474D /* Build configuration list for PBXProject "Agathon" */;
 			developmentRegion = en;
@@ -322,13 +344,14 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				36A807BECF07C5906C3FCE8C /* recognition-assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		86333E3D32E58B0318114E3C /* MyScript secrets */ = {
+		A25726A3F0D11AA3FA84129C /* MyScript assets folder */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -338,14 +361,14 @@
 			);
 			inputPaths = (
 			);
-			name = "MyScript secrets";
+			name = "MyScript assets folder";
 			outputFileListPaths = (
 			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "SRC=\"${SRCROOT}/Support/Secrets\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nrm -rf \"$DST/recognition-assets\" \"$DST/myscript.cert\"\nif [ -s \"$SRC/myscript.cert\" ] && [ -f \"$SRC/recognition-assets/conf/math2.conf\" ]; then\n  cp \"$SRC/myscript.cert\" \"$DST/myscript.cert\"\n  mkdir -p \"$DST/recognition-assets\"\n  cp -R \"$SRC/recognition-assets/conf\" \"$SRC/recognition-assets/resources\" \"$DST/recognition-assets/\"\n  echo \"MyScript: licence and math2 assets copied in\"\nelse\n  echo \"MyScript: no licence or assets in Support/Secrets (scripts/ios-myscript-setup.sh): no on-device reader in this build\"\nfi\n";
+			shellScript = "mkdir -p \"${SRCROOT}/Support/Secrets/recognition-assets\"";
 		};
 /* End PBXShellScriptBuildPhase section */
 

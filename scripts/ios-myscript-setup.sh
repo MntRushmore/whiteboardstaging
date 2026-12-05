@@ -1,11 +1,15 @@
 #!/bin/bash
-# The iPad's on-device reader's secrets (docs/ONDEVICE-READER.md): MyScript's licence certificate and
-# its math2 recognition assets, into ios/Support/Secrets/ (gitignored: THE REPO IS PUBLIC, neither
-# may ever be committed). The app's "MyScript secrets" build phase copies them into Agathon.app when
-# they are there; without them the app builds and runs as before (no on-device reader).
+# The iPad's on-device reader's files (docs/ONDEVICE-READER.md), into ios/Support/Secrets/ (gitignored:
+# THE REPO IS PUBLIC, neither may ever be committed):
+#  - the math2 recognition assets: the app's On-Demand Resources tag `myscript-math2` (not in the download;
+#    fetched when the reader is first wanted). Empty, the app builds and runs as before (no reader).
+#  - myscript.cert: for the tests and the bench only. The app never carries a licence: the server hands
+#    it out (GET /api/live/ondevice-license, from MYSCRIPT_CERTIFICATE_B64).
 #
-#   scripts/ios-myscript-setup.sh            the certificate from ~/.config, the assets downloaded once
-#   scripts/ios-myscript-setup.sh --check    say what is there, change nothing (exit 1 if incomplete)
+#   scripts/ios-myscript-setup.sh             the certificate from ~/.config, the assets downloaded once
+#   scripts/ios-myscript-setup.sh --check     say what is there, change nothing (exit 1 if incomplete)
+#   scripts/ios-myscript-setup.sh --env       print MYSCRIPT_CERTIFICATE_B64=… (for Vercel, by hand)
+#   scripts/ios-myscript-setup.sh --env-local put that line in .env.local (for `next dev`; gitignored)
 #
 # The certificate: MyScript's developer portal mails MyCertificate.c (for bundle id app.agathon.ios).
 # Keep it at ~/.config/agathon-classroom/myscript/MyCertificate.c (chmod 600), or point MYSCRIPT_CERT
@@ -19,6 +23,34 @@ ASSETS_URL=${MYSCRIPT_ASSETS_URL:-https://download.myscript.com/iink/recognition
 CACHE=${MYSCRIPT_CACHE:-$HOME/.config/agathon-classroom/myscript}
 CHECK=0
 [ "${1:-}" = "--check" ] && CHECK=1
+
+# the server's licence variable, from the certificate kept in ~/.config (never printed unless asked)
+cert_b64() {
+  python3 -I - "$CERT_SRC" <<'PY'
+import base64, re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+text = re.sub(r"//[^\n]*", " ", text)
+for m in re.finditer(r"\{([^{}]*)\}", text):
+    nums = re.findall(r"-?0[xX][0-9a-fA-F]+|-?\d+", m.group(1))
+    if len(nums) > 16:
+        print(base64.b64encode(bytes(int(n, 0) % 256 for n in nums)).decode())
+        sys.exit(0)
+sys.exit("ios-myscript-setup: no byte array found in the certificate file")
+PY
+}
+if [ "${1:-}" = "--env" ] || [ "${1:-}" = "--env-local" ]; then
+  [ -f "$CERT_SRC" ] || { echo "ios-myscript-setup: no certificate at $CERT_SRC" >&2; exit 1; }
+  LINE="MYSCRIPT_CERTIFICATE_B64=$(cert_b64)"
+  if [ "$1" = "--env" ]; then echo "$LINE"; exit 0; fi
+  ENVF="$ROOT/.env.local"
+  git -C "$ROOT" check-ignore -q "$ENVF" || { echo "ios-myscript-setup: .env.local is not gitignored — refusing" >&2; exit 1; }
+  touch "$ENVF"; chmod 600 "$ENVF"
+  grep -v '^MYSCRIPT_CERTIFICATE_B64=' "$ENVF" > "$ENVF.tmp" || true
+  echo "$LINE" >> "$ENVF.tmp"; mv "$ENVF.tmp" "$ENVF"
+  echo "ios-myscript-setup: MYSCRIPT_CERTIFICATE_B64 set in .env.local (restart next dev; LIVE_ONDEVICE_READER too, or an admin's override)"
+  exit 0
+fi
 
 # never inside a tracked path: the folder must be ignored by git
 if ! git -C "$ROOT" check-ignore -q "$SECRETS/myscript.cert"; then
@@ -63,7 +95,7 @@ print(f"certificate: {len(data)} bytes")
 PY
   chmod 600 "$SECRETS/myscript.cert"
 elif [ $have_cert = 0 ]; then
-  echo "ios-myscript-setup: no certificate at $CERT_SRC (the app builds without the reader)" >&2
+  echo "ios-myscript-setup: no certificate at $CERT_SRC (only the tests and the bench need it here)" >&2
 fi
 
 # 2. the math2 assets (about 14 MB; downloaded once, kept beside the certificate)

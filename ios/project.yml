@@ -76,6 +76,11 @@ targets:
         # The StoreKit test configuration is the scheme's (below), not an app resource.
         excludes:
           - Agathon.storekit
+      - path: Support/Secrets/recognition-assets
+        type: folder
+        buildPhase: resources
+        optional: true
+        resourceTags: [myscript-math2]
     dependencies:
       - package: AgathonBrain
       - package: AgathonKit
@@ -89,27 +94,19 @@ targets:
       - package: AgathonOnboarding
       - package: AgathonSAT
       - package: AgathonMyScript
-    # MyScript's licence and recognition assets, copied in when this Mac has them (never in the repo: it
-    # is public). Without them the app runs as before, Mathpix alone (docs/ONDEVICE-READER.md).
-    postCompileScripts:
-      - name: MyScript secrets
+    # The on-device reader's math2 recognition assets (docs/ONDEVICE-READER.md): an On-Demand Resources
+    # tag, so they are not in the app's download; Apple hosts them and the app fetches them only when the
+    # reader is first wanted. The folder is gitignored (the repo is public; scripts/ios-myscript-setup.sh
+    # fills it, ios-release.sh runs it); empty, the app builds and runs as before. The licence is never
+    # in the app: it comes from the server (GET /api/live/ondevice-license).
+    preBuildScripts:
+      - name: MyScript assets folder
         basedOnDependencyAnalysis: false
         showEnvVarsInLog: false
-        script: |
-          SRC="${SRCROOT}/Support/Secrets"
-          DST="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
-          rm -rf "$DST/recognition-assets" "$DST/myscript.cert"
-          if [ -s "$SRC/myscript.cert" ] && [ -f "$SRC/recognition-assets/conf/math2.conf" ]; then
-            cp "$SRC/myscript.cert" "$DST/myscript.cert"
-            mkdir -p "$DST/recognition-assets"
-            cp -R "$SRC/recognition-assets/conf" "$SRC/recognition-assets/resources" "$DST/recognition-assets/"
-            echo "MyScript: licence and math2 assets copied in"
-          else
-            echo "MyScript: no licence or assets in Support/Secrets (scripts/ios-myscript-setup.sh): no on-device reader in this build"
-          fi
+        script: mkdir -p "${SRCROOT}/Support/Secrets/recognition-assets"
     settings:
       base:
-        # the MyScript secrets phase reads Support/Secrets, which no build input names
+        # the MyScript assets phase makes Support/Secrets/recognition-assets, which no build output names
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: app.agathon.ios
         PRODUCT_NAME: Agathon
