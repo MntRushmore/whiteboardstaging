@@ -236,6 +236,7 @@
 				AB93DE89234AACDEA63A4AFB /* Sources */,
 				D050C597F829EA1279D6D16C /* Resources */,
 				9093A3D5D667E2B52637B74A /* Frameworks */,
+				AD060915B208905DB59AE2F0 /* libiink MinimumOSVersion */,
 			);
 			buildRules = (
 			);
@@ -370,6 +371,25 @@
 			shellPath = /bin/sh;
 			shellScript = "mkdir -p \"${SRCROOT}/Support/Secrets/recognition-assets\"";
 		};
+		AD060915B208905DB59AE2F0 /* libiink MinimumOSVersion */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "libiink MinimumOSVersion";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "FW=\"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/libiink.framework\"\n[ -f \"$FW/Info.plist\" ] || exit 0\n/usr/libexec/PlistBuddy -c \"Set :MinimumOSVersion ${IPHONEOS_DEPLOYMENT_TARGET}\" \"$FW/Info.plist\" 2>/dev/null \\\n  || /usr/libexec/PlistBuddy -c \"Add :MinimumOSVersion string ${IPHONEOS_DEPLOYMENT_TARGET}\" \"$FW/Info.plist\"\nif [ \"${CODE_SIGNING_ALLOWED}\" = \"YES\" ] && [ -n \"${EXPANDED_CODE_SIGN_IDENTITY}\" ]; then\n  codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" --preserve-metadata=identifier,flags --timestamp=none \"$FW\"\nfi\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -446,7 +466,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1589;
+				CURRENT_PROJECT_VERSION = 1627;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = SG4YJW2K5Z;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -611,7 +631,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1589;
+				CURRENT_PROJECT_VERSION = 1627;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = SG4YJW2K5Z;
 				ENABLE_NS_ASSERTIONS = NO;
