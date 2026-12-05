@@ -86,6 +86,15 @@ public struct LiveCapabilities: Codable, Sendable, Equatable {
     public var recognizer: String
     public var liveEnabled: Bool
     public var models: Models?
+    /// The on-device reader's switch (`LIVE_ONDEVICE_READER`; docs/ONDEVICE-READER.md). Absent from older
+    /// servers: off.
+    public var onDevice: OnDeviceCapability? = nil
+
+    /// `{ reader: "myscript", mode: "off" | "shadow" | "first" }`
+    public struct OnDeviceCapability: Codable, Sendable, Equatable {
+        public var reader: String
+        public var mode: String
+    }
 }
 
 /// One line as check and solve see it (`CheckLineSchema`).

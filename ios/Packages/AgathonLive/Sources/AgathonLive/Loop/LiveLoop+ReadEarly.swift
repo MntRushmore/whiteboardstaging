@@ -19,6 +19,8 @@ enum EarlyTrigger: String {
     case pause
     /// the hovering Pencil left the line
     case hover
+    /// the on-device reader's read of the line is in and sure, and the line looks finished (`LiveLoop+OnDevice`)
+    case onDeviceSettled
 }
 
 /// Reading early: the tick lands sooner without reading anything twice.

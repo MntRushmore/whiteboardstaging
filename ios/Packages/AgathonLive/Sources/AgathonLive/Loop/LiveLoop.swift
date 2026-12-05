@@ -305,7 +305,7 @@ public final class LiveLoop: ObservableObject {
                 scheduler: LiveScheduler? = nil, connectivity: LiveConnectivity? = nil) {
         self.board = board
         self.boardId = boardId
-        self.services = services
+        self.services = OnDeviceServices.wrap(services, brain: brain)
         self.brain = brain
         self.background = background ?? LiveLoop.backgroundBrain
         let clock = scheduler ?? MainScheduler()
@@ -313,6 +313,7 @@ public final class LiveLoop: ObservableObject {
         self.connectivity = connectivity ?? NetworkConnectivity()
         learning = LiveLearning(boardId: boardId, brain: brain, scheduler: clock)
         self.settings = settings ?? LiveSettings.load(boardId: boardId)
+        onDeviceAttach()
     }
 
     /// The app's second brain, for "Now you try" (one JavaScriptCore context of its own).
@@ -335,7 +336,7 @@ public final class LiveLoop: ObservableObject {
         if !passive && hintWriter == nil && HintWording.debugEnabled { hintWriter = HintWording.onDevice() }
         if !passive && LivePages.secondOpinionDebug { pages.secondOpinion = true }
         // the learning record: the signed-in student's, when the services know the backend
-        if !passive, learning.connectsAutomatically, learning.recorder == nil, let backend = (services as? LiveAPIServices)?.backend {
+        if !passive, learning.connectsAutomatically, learning.recorder == nil, let backend = (OnDeviceServices.unwrap(services) as? LiveAPIServices)?.backend {
             learning.connect(backend: backend)
         }
         track { [weak self] in
@@ -420,6 +421,7 @@ public final class LiveLoop: ObservableObject {
         settled = false
         cancelHandwriting()
         dropEarlyReads()
+        dropOnDevice()
         // problem pages: what the loop remembered of the page left (its records keep what matters)
         pages.reset()
         for r in rt.values {
