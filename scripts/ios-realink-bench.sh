@@ -12,6 +12,8 @@
 #   MODE=server|replay|oracle  SERVER=prod|local|dev  OUT=<dir>  CACHE=<file>
 #     (dev: this checkout's `next dev` on PORT against production's Supabase, as qa-bench — the way to
 #     bench a route flag production does not have yet, e.g. RECOGNIZE_CROP_READER; docs/eval/reader-realink.md)
+#   ONDEVICE=first|shadow  the on-device reader (docs/ONDEVICE-READER.md), its reads from ONDEVICE_READS (made by
+#              scripts/ios-myscript-bench.sh; inside the corpus folder)
 #   SECOND=1   the second opinion on every read (each crop read once, cached by the crop; needs a
 #              server with RECOGNIZE_CROP_READER=mathpix-text to answer it with v3/text)
 #   MAX_RECOGNIZE=<n> MAX_OTHER=<n>   the budgets (default 0: no paid calls at all)
@@ -34,6 +36,8 @@ export TEST_RUNNER_AGATHON_REALINK_DEBUG=${DEBUG:-0}
 export TEST_RUNNER_AGATHON_REALINK_CHECK=${CHECK:-whenDone}
 export TEST_RUNNER_AGATHON_REALINK_HOLD=${HOLD:-}
 export TEST_RUNNER_AGATHON_REALINK_SECOND=${SECOND:-0}
+export TEST_RUNNER_AGATHON_REALINK_ONDEVICE=${ONDEVICE:-off}
+export TEST_RUNNER_AGATHON_REALINK_ONDEVICE_READS=${ONDEVICE_READS:-}
 export TEST_RUNNER_AGATHON_BENCH_MODE=$MODE
 export TEST_RUNNER_AGATHON_BENCH_OUT=$OUT
 export TEST_RUNNER_AGATHON_BENCH_CACHE=${CACHE:-$OUT/cache.json}
