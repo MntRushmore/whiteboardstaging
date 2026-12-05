@@ -70,6 +70,8 @@ export const LIMITS = {
   satTutor: { limit: 30, windowMs: MINUTE },
   // Live Math routes (budgets are defined once, in the shared contracts).
   liveRecognize: LIVE_RATE_LIMITS.liveRecognize,
+  // The on-device reader's licence (GET /api/live/ondevice-license): once per app launch, a retry or two.
+  liveOnDeviceLicense: { limit: 10, windowMs: MINUTE },
   liveCheck: LIVE_RATE_LIMITS.liveCheck,
   liveSolve: LIVE_RATE_LIMITS.liveSolve,
   liveSetup: LIVE_RATE_LIMITS.liveSetup,
@@ -83,6 +85,8 @@ export const LIMITS = {
   liveTitle: LIVE_RATE_LIMITS.liveTitle,
   liveAskHistory: LIVE_RATE_LIMITS.liveAskHistory,
   liveAskMemory: LIVE_RATE_LIMITS.liveAskMemory,
+  liveReaderToken: LIVE_RATE_LIMITS.liveReaderToken,
+  liveReaderTokenDay: LIVE_RATE_LIMITS.liveReaderTokenDay,
   // Ask's exchange moving with a screen the tutor started (POST /api/live/ask/history/move): at
   // most one per ask, and asks are `liveChat`'s 12 a minute; uncharged writes of the caller's own rows.
   liveAskMove: { limit: 20, windowMs: MINUTE },

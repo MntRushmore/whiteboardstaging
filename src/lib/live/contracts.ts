@@ -488,12 +488,87 @@ export const RecognizeResponseSchema = z.object({
   agree: z.boolean().optional(),
 });
 export type RecognizeResponse = z.infer<typeof RecognizeResponseSchema>;
+/** The iPad's on-device handwriting reader (docs/ONDEVICE-READER.md): off, shadow (it reads beside Mathpix
+ * and only logs whether they agree) or first (its read is used at once when sure; Mathpix confirms). */
+export const ON_DEVICE_MODES = ["off", "shadow", "first"] as const;
+export type OnDeviceMode = (typeof ON_DEVICE_MODES)[number];
+export const OnDeviceReaderSchema = z.object({
+  reader: z.literal("myscript"),
+  mode: z.enum(ON_DEVICE_MODES),
+});
+export type OnDeviceReader = z.infer<typeof OnDeviceReaderSchema>;
+
+/**
+ * GET /api/live/ondevice-license: the on-device reader's licence, delivered at run time (never in the
+ * app), to a signed-in user when the switch is not off, and to an admin always (their Account override).
+ * `?have=<version>` with the version the iPad already keeps: `unchanged`, no bytes.
+ */
+export const OnDeviceLicenseQuerySchema = z.object({ have: z.string().regex(/^[0-9a-f]{16}$/).optional() });
+export const OnDeviceLicenseResponseSchema = z
+  .object({
+    reader: z.literal("myscript"),
+    mode: z.enum(ON_DEVICE_MODES),
+    /** the first 16 hex of the certificate's SHA-256 */
+    version: z.string().regex(/^[0-9a-f]{16}$/),
+    /** the certificate's bytes, base64; absent when `unchanged` */
+    certificate: z.string().min(1).optional(),
+    unchanged: z.boolean().optional(),
+  })
+  .strict();
+export type OnDeviceLicenseResponse = z.infer<typeof OnDeviceLicenseResponseSchema>;
+
+/**
+ * One line the iPad read on the device since its last check (`CheckRequest.reads`), so the server still
+ * sees the reads that never came to /api/live/recognize: logged with the check, never sent to the model.
+ */
+export const OnDeviceReadReportSchema = z.object({
+  lineId: z.string().min(1).max(64),
+  reader: z.literal("myscript"),
+  /** the reader's time after the line's last stroke (ms) */
+  ms: z.number().min(0).max(60_000),
+  /** the read was sure: it was the line's reading with no Mathpix call */
+  sure: z.boolean(),
+  /** Mathpix read it too and they agreed / disagreed; absent when only the reader read it */
+  agreed: z.boolean().optional(),
+});
+export type OnDeviceReadReport = z.infer<typeof OnDeviceReadReportSchema>;
+
 export const CapabilitiesResponseSchema = z.object({
   recognizer: z.enum(["mathpix", "vision"]),
   liveEnabled: z.boolean(),
   models: z.object({ check: z.string(), solve: z.string(), vision: z.string() }),
+  /**
+   * The iPad may read lines straight from Mathpix with a token from POST /api/live/reader-token
+   * (`LIVE_DIRECT_READER=mathpix-session`; docs/IPAD-SPEED.md). Absent: off, read through this route.
+   */
+  directReader: z.literal("mathpix-session").optional(),
+  /** The on-device reader's switch (`LIVE_ONDEVICE_READER`; unset: off). Optional: apps before it ignore it. */
+  onDevice: OnDeviceReaderSchema.optional(),
 });
 export type CapabilitiesResponse = z.infer<typeof CapabilitiesResponseSchema>;
+
+/**
+ * POST /api/live/reader-token (no body): a short-lived Mathpix app token with a strokes session, for
+ * the iPad to read its lines with straight from Mathpix (docs/IPAD-SPEED.md). The token can only call
+ * Mathpix's recognizers (no account data, no PDFs, no history) and dies at `expiresAt`; the
+ * server's key never leaves the server.
+ */
+export const ReaderTokenResponseSchema = z.object({
+  provider: z.literal("mathpix"),
+  /** Mathpix's `app_token` (the `app_token` header) */
+  appToken: z.string().min(1),
+  /** Mathpix's `strokes_session_id` (in each v3/strokes body): the reads are billed as one session */
+  strokesSessionId: z.string().min(1),
+  /** where the reads go */
+  url: z.string().url(),
+  /** epoch ms when to stop using it (a little before Mathpix's own expiry) */
+  expiresAt: z.number(),
+  /** the body fields every read carries (privacy, rotation): the app sends them as given */
+  options: z.record(z.string(), z.unknown()),
+});
+export type ReaderTokenResponse = z.infer<typeof ReaderTokenResponseSchema>;
+/** The `error` of POST /api/live/reader-token's 503 when direct reads are off: read through /api/live/recognize. */
+export const DIRECT_READER_OFF = "direct_reader_off";
 
 export const CheckLineSchema = z.object({
   id: z.string().min(1).max(64),
@@ -526,6 +601,8 @@ export const CheckRequestSchema = z
     crop: z.string().startsWith("data:image/").max(280_000).optional(),
     /** what the tutor knows about this student (their weak skills, the mistakes they keep making) */
     learner: LearnerHintSchema.optional(),
+    /** the iPad's on-device reads since its last check (docs/ONDEVICE-READER.md): logged, never prompted */
+    reads: z.array(OnDeviceReadReportSchema).max(60).optional(),
   })
   .refine((r) => !r.crop || (r.userAsked && Boolean(r.focusLineId)), {
     message: "crop is only accepted on an explicit request for a focus line",
@@ -832,6 +909,15 @@ export const LIVE_RATE_LIMITS = {
   liveAskHistory: { limit: 30, windowMs: 60_000 },
   /** what Ask remembers (GET and DELETE /api/live/ask/memory): the account and Family pages */
   liveAskMemory: { limit: 20, windowMs: 60_000 },
+  /**
+   * The iPad's direct reads (POST /api/live/reader-token): one Mathpix strokes session lives 5
+   * minutes, and the app asks for the next shortly before it ends, so one a few minutes is the
+   * rhythm; a few a minute covers a reconnect or a new board. Each session is a fixed Mathpix price
+   * however many lines it reads, so the day's cap (`liveReaderTokenDay`, 16 hours of writing) is
+   * what bounds one account's bill.
+   */
+  liveReaderToken: { limit: 6, windowMs: 60_000 },
+  liveReaderTokenDay: { limit: 200, windowMs: 86_400_000 },
 } as const;
 export type LiveRateLimitRoute = keyof typeof LIVE_RATE_LIMITS;
 

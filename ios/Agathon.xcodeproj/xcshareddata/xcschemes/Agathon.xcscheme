@@ -193,6 +193,17 @@
                ReferencedContainer = "container:Packages/AgathonSAT">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "AgathonMyScriptTests"
+               BuildableName = "AgathonMyScriptTests"
+               BlueprintName = "AgathonMyScriptTests"
+               ReferencedContainer = "container:Packages/AgathonMyScript">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

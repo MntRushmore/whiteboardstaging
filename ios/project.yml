@@ -52,6 +52,10 @@ packages:
   # Blocks (AgathonSAT).
   AgathonSAT:
     path: Packages/AgathonSAT
+  # The on-device reader (docs/ONDEVICE-READER.md): MyScript iink's maths Recognizer behind AgathonLive's
+  # OnDeviceMathReader. Its licence and assets come from Support/Secrets (gitignored; scripts/ios-myscript-setup.sh).
+  AgathonMyScript:
+    path: Packages/AgathonMyScript
 settings:
   base:
     MARKETING_VERSION: "1.0"
@@ -72,6 +76,11 @@ targets:
         # The StoreKit test configuration is the scheme's (below), not an app resource.
         excludes:
           - Agathon.storekit
+      - path: Support/Secrets/recognition-assets
+        type: folder
+        buildPhase: resources
+        optional: true
+        resourceTags: [myscript-math2]
     dependencies:
       - package: AgathonBrain
       - package: AgathonKit
@@ -84,8 +93,21 @@ targets:
       - package: AgathonAsk
       - package: AgathonOnboarding
       - package: AgathonSAT
+      - package: AgathonMyScript
+    # The on-device reader's math2 recognition assets (docs/ONDEVICE-READER.md): an On-Demand Resources
+    # tag, so they are not in the app's download; Apple hosts them and the app fetches them only when the
+    # reader is first wanted. The folder is gitignored (the repo is public; scripts/ios-myscript-setup.sh
+    # fills it, ios-release.sh runs it); empty, the app builds and runs as before. The licence is never
+    # in the app: it comes from the server (GET /api/live/ondevice-license).
+    preBuildScripts:
+      - name: MyScript assets folder
+        basedOnDependencyAnalysis: false
+        showEnvVarsInLog: false
+        script: mkdir -p "${SRCROOT}/Support/Secrets/recognition-assets"
     settings:
       base:
+        # the MyScript assets phase makes Support/Secrets/recognition-assets, which no build output names
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: app.agathon.ios
         PRODUCT_NAME: Agathon
         TARGETED_DEVICE_FAMILY: "2"
@@ -157,6 +179,8 @@ targets:
         - package: AgathonOnboarding/AgathonOnboardingTests
         - package: AgathonSAT/AgathonSATCoreTests
         - package: AgathonSAT/AgathonSATTests
+        # The MyScript reader against the SDK; its real-ink bench only with AGATHON_REALINK=1 and the licence.
+        - package: AgathonMyScript/AgathonMyScriptTests
       gatherCoverageData: false
       environmentVariables:
         # Tick in Product > Scheme > Edit Scheme > Run > Arguments to call a local `npm run dev`.

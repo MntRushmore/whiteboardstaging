@@ -512,6 +512,7 @@ describe("static: every route that charges ink refunds through runCharged / runC
       "src/app/api/live/lecture/sketch/route.ts",
       "src/app/api/live/lecture/token/route.ts",
       "src/app/api/live/proof/route.ts",
+      "src/app/api/live/reader-token/route.ts",
       "src/app/api/live/recognize/route.ts",
       "src/app/api/live/reread/route.ts",
       "src/app/api/live/setup/route.ts",

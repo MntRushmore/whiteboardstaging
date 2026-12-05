@@ -187,7 +187,16 @@ final class FakeServices: LiveServices, @unchecked Sendable {
     private var holdReads = false
     /// a read takes this long (real time), when set: the bench's network
     var readLatency: (@Sendable () -> Duration)?
+    /// reads are flat-priced (a live direct Mathpix session): the loop may read on a guess
+    var flatReads = false
+    var readsAreFlat: Bool { flatReads }
+    private var _prepared = 0
+    /// `prepareReads()` calls (a pen-down each)
+    var prepared: Int { lock.withLock { _prepared } }
+    func prepareReads() { lock.withLock { _prepared += 1 } }
     var capabilitiesRecognizer = "mathpix"
+    /// the on-device reader's switch the fake server gives (nil: an older server, off)
+    var capabilitiesOnDevice: LiveCapabilities.OnDeviceCapability?
     var checkEvents: [[LiveEvent]] = []
     var solveEvents: [[LiveEvent]] = []
     var checkError: Error?
@@ -234,7 +243,7 @@ final class FakeServices: LiveServices, @unchecked Sendable {
     var heldReads: Int { lock.withLock { readGates.count } }
 
     func capabilities() async throws -> LiveCapabilities {
-        LiveCapabilities(recognizer: capabilitiesRecognizer, liveEnabled: true, models: nil)
+        LiveCapabilities(recognizer: capabilitiesRecognizer, liveEnabled: true, models: nil, onDevice: capabilitiesOnDevice)
     }
 
     func recognize(_ request: RecognizeRequest) async throws -> RecognizeResponse {

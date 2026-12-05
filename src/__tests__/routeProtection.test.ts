@@ -121,7 +121,7 @@ describe("route discovery", () => {
 });
 
 describe("allow-lists", () => {
-  it("PUBLIC_ROUTES is exactly config/status, the billing webhooks (Stripe's, Apple's), the crons, client errors, health, the unsubscribe link, the try board, the start step and its static ink", () => {
+  it("PUBLIC_ROUTES is exactly config/status, the billing webhooks (Stripe's, Apple's), the crons, the bug agent's four routes, client errors, health, the unsubscribe link, the try board, the start step and its static ink", () => {
     // config/status: reports which provider keys exist as booleans (never values,
     // prefixes or lengths) so the setup screen can render before sign-in.
     // billing/webhook: the provider has no user JWT; the Stripe-Signature HMAC is the auth.
@@ -129,6 +129,8 @@ describe("allow-lists", () => {
     // and checked by Apple's library, is the auth (behaviour: src/lib/server/apple/__tests__).
     // admin/gc, cron/trial-reminders: Vercel cron has no user JWT; the shared CRON_SECRET bearer
     // token is the auth.
+    // agent/bugs/*: the hourly bug-triage agent has no user JWT; the BUG_AGENT_TOKEN bearer (agentGate)
+    // is the auth, after a per-IP rate limit.
     // admin/health: pg_cron has no user JWT either (CRON_SECRET); otherwise requireAdmin
     // (behaviour: src/lib/server/__tests__/routes.adminHealth.test.ts).
     // client-errors: browser crash reports, signed out too; it only writes a log line.
@@ -142,6 +144,10 @@ describe("allow-lists", () => {
     expect([...PUBLIC_ROUTES].sort()).toEqual([
       "src/app/api/admin/gc/route.ts",
       "src/app/api/admin/health/route.ts",
+      "src/app/api/agent/bugs/[id]/reply/route.ts",
+      "src/app/api/agent/bugs/[id]/route.ts",
+      "src/app/api/agent/bugs/[id]/screenshot/route.ts",
+      "src/app/api/agent/bugs/route.ts",
       "src/app/api/app/attest/challenge/route.ts",
       "src/app/api/app/attest/register/route.ts",
       "src/app/api/billing/apple/notifications/route.ts",
@@ -240,6 +246,22 @@ describe("allow-lists", () => {
     expect(PUBLIC_ROUTE_REASONS["src/app/api/billing/webhook/route.ts"]).toBe("signature-verified provider webhook");
     expect(PUBLIC_ROUTE_REASONS["src/app/api/admin/gc/route.ts"]).toBe("Vercel cron; requires Authorization: Bearer CRON_SECRET");
     expect(PUBLIC_ROUTE_REASONS["src/app/api/cron/trial-reminders/route.ts"]).toBe("Vercel cron; requires Authorization: Bearer CRON_SECRET");
+  });
+
+  it("the bug agent routes authenticate with agentGate (BUG_AGENT_TOKEN) before touching anything", () => {
+    const agentRoutes = routeFiles.filter((f) => f.startsWith("src/app/api/agent/bugs/"));
+    expect(agentRoutes.length).toBe(4);
+    for (const file of agentRoutes) {
+      expect(PUBLIC_ROUTE_REASONS[file], file).toBe("bug agent; requires Authorization: Bearer BUG_AGENT_TOKEN");
+      const src = sources.get(file) ?? "";
+      const gateAt = src.indexOf("agentGate(req)");
+      expect(gateAt, `${file} calls agentGate`).toBeGreaterThan(-1);
+      // Nothing that reads the body or the database comes first.
+      for (const later of ["parseJsonBody(", "req.json(", "restClient(", "listBugs(", "updateBug(", "replyAsAgent(", "bugScreenshot("]) {
+        const at = src.indexOf(later);
+        if (at !== -1) expect(at, `${file}: ${later} before agentGate`).toBeGreaterThan(gateAt);
+      }
+    }
   });
 
   it("the trial-reminder cron authenticates with CRON_SECRET and answers 401 without it", async () => {

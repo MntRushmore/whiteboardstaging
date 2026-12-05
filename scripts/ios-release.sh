@@ -68,6 +68,9 @@ elif [ $BUMP = 1 ]; then
 else
   (cd "$IOS" && xcodegen --quiet)
 fi
+# the on-device reader's math2 assets, the build's On-Demand Resources tag (gitignored; without them the
+# reader cannot start on this build, and the app is otherwise the same)
+"$ROOT/scripts/ios-myscript-setup.sh" || echo "ios-release: note: no on-device reader assets in this build" >&2
 VB=$("$ROOT/scripts/ios-bump-build.sh" --show)
 VERSION=${VB% (*}; BUILD=${VB##*(}; BUILD=${BUILD%)}
 OUT=${OUT:-$ROOT/build/ios-release/$VERSION-$BUILD}
@@ -100,6 +103,8 @@ pl() { /usr/libexec/PlistBuddy -c "Print :$1" "$PL" 2>/dev/null || true; }
 [ -z "$(find "$APP" -name '*.storekit')" ] || fail "a StoreKit test configuration is inside the app"
 AENT=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null || true)
 grep -q 'appattest-environment</key><string>production' <<<"$AENT" || fail "the archived app's App Attest environment isn't production"
+# the on-device reader's licence comes from the server, never the app (a testing certificate must never ship)
+[ -z "$(find "$APP" -iname '*.cert' -o -iname 'MyCertificate*')" ] || fail "the archived app carries a MyScript certificate"
 # every permission the code can ask for has its purpose string (a missing one crashes the app)
 SYMS="$OUT/binary-strings.txt"
 { strings -a "$APP/Agathon"; nm -u "$APP/Agathon" 2>/dev/null; } > "$SYMS"

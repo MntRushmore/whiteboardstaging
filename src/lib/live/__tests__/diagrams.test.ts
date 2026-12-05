@@ -591,6 +591,42 @@ describe("splitInk: a fraction written with a long slanted bar (real-ink bench, 
   });
 });
 
+describe("a sum of fractions written with long slanted bars (real-ink bench, re-drawn)", () => {
+  // each fraction: its top over the bar's left part, its bottom under its right part; a `+` between
+  const sum = (variant = VARIANTS[0]) => {
+    const pen = new Pen("ss", 9);
+    const bar1 = pen.stroke({ x: 100, y: 300 }, { x: 260, y: 255 });
+    const bar2 = pen.stroke({ x: 340, y: 300 }, { x: 500, y: 255 });
+    const ink = [
+      ...writeAt("4", 105, 262, variant),
+      bar1,
+      ...writeAt("7", 215, 285, variant),
+      ...writeAt("+", 285, 265, variant),
+      ...writeAt("2", 345, 262, variant),
+      bar2,
+      ...writeAt("7", 455, 285, variant),
+    ];
+    return { ink, bars: [bar1, bar2] };
+  };
+
+  it.each(VARIANTS.map((v) => [v.name, v] as const))("the bars are writing and the sum is one line (%s hand)", (_name, variant) => {
+    const { ink, bars } = sum(variant);
+    const split = splitInk(ink);
+    expect(bars.map((b) => roleOf(split, b))).toEqual(["writing", "writing"]);
+    expect(split.diagrams).toEqual([]);
+    expect(clusterLines(split.writing, [], [...(split.fractions ?? [])].map((ids) => ink.filter((s) => ids.includes(s.id))))).toHaveLength(1);
+  });
+
+  it("a long diagonal struck through a row is no fraction bar: the row under it stays a line of its own", () => {
+    const pen = new Pen("st", 10);
+    const row = writeAt("3 + 4 = 8", 100, 200);
+    const under = writeAt("7 + 1 = 8", 100, 262);
+    const strike = pen.stroke({ x: 95, y: 245 }, { x: 330, y: 195 });
+    const lines = clusterLines([...row, strike, ...under]);
+    expect(lines.some((l) => under.every((s) => l.strokeIds.includes(s.id)) && row.some((s) => l.strokeIds.includes(s.id)))).toBe(false);
+  });
+});
+
 describe("splitInk: an answer at the end of a hand-drawn arrow (real-ink bench, re-drawn)", () => {
   it("is writing; the arrow stays a drawing", () => {
     const pen = new Pen("ar", 7);

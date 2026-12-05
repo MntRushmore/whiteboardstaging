@@ -1,6 +1,15 @@
 {
-  "originHash" : "5c0c1d1e08e729721b98e9db2424148ed409648b16921f4b2006399c913bca6c",
+  "originHash" : "caf47e992ab48f3300badff7c1e6c9467f106d01b81a664d185bf0787f5a605b",
   "pins" : [
+    {
+      "identity" : "interactive-ink-packages-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/MyScript/interactive-ink-packages-ios",
+      "state" : {
+        "revision" : "32d82e1500f093caf7632d7f40e83d710fc09ac8",
+        "version" : "4.5.1"
+      }
+    },
     {
       "identity" : "supabase-swift",
       "kind" : "remoteSourceControl",

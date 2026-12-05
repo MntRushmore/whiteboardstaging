@@ -48,6 +48,8 @@ export function canonicalRouteKey(route: string): string {
  */
 export const USAGE_KINDS: Readonly<Record<string, UsageKind>> = {
   "live-recognize": { key: "live-recognize", label: "Handwriting reading", unit: ["read", "reads"], cost: 1 },
+  // The iPad's direct reads: one 5-minute reading session (POST /api/live/reader-token).
+  "live-reader": { key: "live-reader", label: "Handwriting reading", unit: ["session", "sessions"], cost: 5 },
   // The second reader: one line read again when the first read looks wrong.
   "live-reread": { key: "live-reread", label: "Second read of messy writing", unit: ["line", "lines"], cost: 1 },
   // A word problem's equations, or a drawn figure's (the same route with a crop).

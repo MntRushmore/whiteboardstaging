@@ -158,6 +158,9 @@ describe("suspiciousRead", () => {
     expect(suspiciousRead("\\overline{2}=\\frac{}{6}")).toBe("lost-numerator");
     expect(suspiciousRead("0.\\overline{3}=\\frac{1}{3}")).toBeNull();
     expect(suspiciousRead("0.1\\overline{6}")).toBeNull();
+    // nor is a long division's bracket over its dividend
+    expect(suspiciousRead("7 )\\overline{105}")).toBeNull();
+    expect(suspiciousRead("\\begin{array}{r} 15 \\\\ 7 )\\overline{105} \\end{array}")).toBeNull();
     expect(suspiciousRead("(0+b)^{2}")).toBe("zero-term");
     expect(suspiciousRead("2x + z = 8", ["x + y = 10", "x - y = 2"])).toBe("stray-letter");
   });

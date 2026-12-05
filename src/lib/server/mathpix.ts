@@ -85,10 +85,13 @@ export function isMathpixConfigured(): boolean {
   }
 }
 
-/** Build the exact JSON body Mathpix expects for `POST /v3/strokes`. */
-export function buildStrokesBody(payload: StrokePayload, dataOptions?: Record<string, unknown>) {
-  const body: Record<string, unknown> = {
-    strokes: { strokes: { x: payload.x, y: payload.y } },
+/**
+ * Every strokes read's options besides its strokes: the server's own reads (`buildStrokesBody`) and
+ * the iPad's direct reads (POST /api/live/reader-token hands these to the app, which sends them as
+ * given), so the two can never drift apart.
+ */
+export function strokesReadOptions(): Record<string, unknown> {
+  return {
     formats: ["latex_styled", "text"],
     // Ink on a whiteboard is never upside down, but Mathpix's auto-rotation can decide it is:
     // a student's `3(x+2)=21` (flat-topped 3, looped 2s) came back rotated 180° as
@@ -99,6 +102,14 @@ export function buildStrokesBody(payload: StrokePayload, dataOptions?: Record<st
     // metadata (status, time) is kept for billing (docs.mathpix.com/concepts/privacy; the default
     // is on). An account-level value (set by Mathpix support) would override this one: keep it unset.
     metadata: { improve_mathpix: false },
+  };
+}
+
+/** Build the exact JSON body Mathpix expects for `POST /v3/strokes`. */
+export function buildStrokesBody(payload: StrokePayload, dataOptions?: Record<string, unknown>) {
+  const body: Record<string, unknown> = {
+    strokes: { strokes: { x: payload.x, y: payload.y } },
+    ...strokesReadOptions(),
   };
   if (dataOptions) body.data_options = dataOptions;
   return body;
@@ -466,4 +477,68 @@ export async function recognizeImage(
   const confidences = textConfidences(data);
   const confidence = confidences.confidence ?? confidences.line ?? confidences.confidenceRate ?? 0;
   return { ok: true, latex, text: latex, confidence, confidences, raw: data };
+}
+
+/* ------------------------------------------------------------------------- */
+/* v3/app-tokens: the iPad's direct reads (docs/IPAD-SPEED.md)                 */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * `POST /v3/app-tokens` (docs.mathpix.com/reference/authentication, "App tokens"; beta): a token the
+ * app sends as its `app_token` header to v3/strokes, so its reads go straight to Mathpix and our key
+ * never leaves the server. Minting is free; it needs only `app_key`. With
+ * `include_strokes_session_id` the answer also carries a `strokes_session_id` that each read sends,
+ * and Mathpix bills the reads as ONE live digital-ink session ($0.01 from the 1,001st a month,
+ * against $0.002 a plain read; billed at the first strokes sent, never for a token unused) — and
+ * then the token lives 30-300 s. A token can't reach PDFs, history or account data.
+ */
+export const MATHPIX_APP_TOKENS_URL = "https://api.mathpix.com/v3/app-tokens";
+/** A strokes session's longest life (Mathpix's cap with `include_strokes_session_id`). */
+export const STROKES_SESSION_SECONDS = 300;
+/** The app stops using a token this long before Mathpix's expiry (a read in flight must not 401). */
+export const STROKES_SESSION_SAFETY_MS = 20_000;
+const APP_TOKEN_TIMEOUT_MS = 4000;
+
+export type StrokesSession = { ok: true; appToken: string; strokesSessionId: string; expiresAt: number };
+
+/** Mint a strokes session. Never throws; fails as `recognizeStrokes` does (`auth`, `http`, `timeout`, ...). */
+export async function mintStrokesSession(
+  signal?: AbortSignal,
+  opts: { requestId?: string; log?: WarnLogger } = {},
+): Promise<StrokesSession | MathpixFailure> {
+  if (!isMathpixConfigured()) return { ok: false, reason: "unconfigured" };
+  const log = opts.log ?? mathpixLogger;
+  const fail = (f: MathpixFailure, msg: string): MathpixFailure => {
+    log.warn({ requestId: opts.requestId, reason: f.reason, status: f.status, error: f.detail }, msg);
+    recordMathpixFailure(f, opts.requestId, opts.log, APP_TOKEN_TIMEOUT_MS);
+    return f;
+  };
+  const timeout = AbortSignal.timeout(APP_TOKEN_TIMEOUT_MS);
+  try {
+    const response = await fetch(MATHPIX_APP_TOKENS_URL, {
+      method: "POST",
+      headers: { app_key: getServerEnv().MATHPIX_APP_KEY ?? "", "Content-Type": "application/json", ...(opts.requestId ? { "X-Request-Id": opts.requestId } : {}) },
+      body: JSON.stringify({ include_strokes_session_id: true, expires: STROKES_SESSION_SECONDS }),
+      cache: "no-store",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    const data = (await response.json().catch(() => ({}))) as {
+      app_token?: unknown;
+      strokes_session_id?: unknown;
+      app_token_expires_at?: unknown;
+    } & Pick<MathpixStrokesResponse, "error" | "error_info">;
+    if (!response.ok || data.error) {
+      const auth = response.status === 401 || response.status === 403;
+      return fail({ ok: false, reason: auth ? "auth" : "http", status: response.status, detail: errorDetail(data) }, "mathpix refused an app token");
+    }
+    if (typeof data.app_token !== "string" || !data.app_token || typeof data.strokes_session_id !== "string" || !data.strokes_session_id) {
+      return fail({ ok: false, reason: "http", status: response.status, detail: "no app_token or strokes_session_id in the answer" }, "mathpix app token answer was incomplete");
+    }
+    const expires = typeof data.app_token_expires_at === "number" && Number.isFinite(data.app_token_expires_at) ? data.app_token_expires_at : Date.now() + STROKES_SESSION_SECONDS * 1000;
+    return { ok: true, appToken: data.app_token, strokesSessionId: data.strokes_session_id, expiresAt: expires };
+  } catch (err) {
+    if (timeout.aborted) return fail({ ok: false, reason: "timeout" }, "mathpix app token timed out");
+    if (signal?.aborted) return { ok: false, reason: "aborted" };
+    return fail({ ok: false, reason: "network", detail: err instanceof Error ? err.message.slice(0, 300) : undefined }, "mathpix app token call failed before a response");
+  }
 }

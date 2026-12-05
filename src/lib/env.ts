@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { LIVE_MODELS } from "@/lib/live/contracts";
 
@@ -60,6 +61,18 @@ const envSchema = z.object({
   // with Mathpix v3/text beside the strokes read when the board asks (`secondOpinion`), and says
   // whether the two agree. Off by default: one more Mathpix call per line.
   RECOGNIZE_SECOND_OPINION: optionalString,
+  // The iPad reads its lines straight from Mathpix (docs/IPAD-SPEED.md): "mathpix-session" lets
+  // POST /api/live/reader-token mint a short-lived Mathpix app token with a strokes session, and
+  // GET /api/live/recognize says so (`directReader`). Unset (the default) or anything else: off, and
+  // every read goes through /api/live/recognize as before.
+  LIVE_DIRECT_READER: optionalString,
+  // The iPad's on-device reader (MyScript iink; docs/ONDEVICE-READER.md), told to apps by GET
+  // /api/live/recognize: unset or "off" is off; "shadow" or "first" (also "myscript:shadow",
+  // "myscript:first"). The switch the owner flips once the MyScript contract is signed.
+  LIVE_ONDEVICE_READER: optionalString,
+  // The on-device reader's licence (MyScript's certificate bytes, base64), handed to signed-in iPads by
+  // GET /api/live/ondevice-license (never compiled into the app). Unset: the reader cannot run anywhere.
+  MYSCRIPT_CERTIFICATE_B64: optionalString,
 
   // ElevenLabs: lecture mode's realtime speech-to-text (Scribe) and read aloud's voice
   // (POST /api/live/speak). Unset: the browser's own recognizer and voice.
@@ -212,6 +225,49 @@ export function getCropReader(): CropReader {
  */
 export function getSecondOpinion(): "mathpix-text" | null {
   return getServerEnv().RECOGNIZE_SECOND_OPINION?.trim().toLowerCase() === "mathpix-text" ? "mathpix-text" : null;
+}
+
+/**
+ * `LIVE_DIRECT_READER`: only the literal `mathpix-session` turns on the iPad's direct reads (a Mathpix
+ * app token with a strokes session from POST /api/live/reader-token; docs/IPAD-SPEED.md), and only
+ * with Mathpix configured. Anything else, including unset, is off: the app reads through
+ * /api/live/recognize as before.
+ */
+export function getDirectReader(): "mathpix-session" | null {
+  return getDirectReaderAudience() === "everyone" ? "mathpix-session" : null;
+}
+
+/**
+ * Who `LIVE_DIRECT_READER` turns direct reads on for: `mathpix-session` everyone, `admins` only the
+ * accounts in `public.admins` (the owner tries it on his iPad before kids get it), anything else
+ * (unset too) no one. Null without Mathpix configured.
+ */
+export function getDirectReaderAudience(): "everyone" | "admins" | null {
+  if (!hasMathpix()) return null;
+  const raw = getServerEnv().LIVE_DIRECT_READER?.trim().toLowerCase();
+  return raw === "mathpix-session" ? "everyone" : raw === "admins" ? "admins" : null;
+}
+
+/**
+ * `LIVE_ONDEVICE_READER`: the iPad's on-device reader and its mode (docs/ONDEVICE-READER.md). `shadow`
+ * and `first` (optionally prefixed `myscript:`) turn it on; anything else, including unset, is off.
+ */
+export function getOnDeviceReader(): { reader: "myscript"; mode: "off" | "shadow" | "first" } {
+  const raw = getServerEnv().LIVE_ONDEVICE_READER?.trim().toLowerCase() ?? "";
+  const mode = raw.startsWith("myscript:") ? raw.slice("myscript:".length) : raw;
+  return { reader: "myscript", mode: mode === "shadow" || mode === "first" ? mode : "off" };
+}
+
+/**
+ * `MYSCRIPT_CERTIFICATE_B64`: the on-device reader's licence as bytes, with a short version (the first
+ * 16 hex of its SHA-256) the iPad keeps beside it to know when it changed. Null when unset or not base64.
+ */
+export function getOnDeviceCertificate(): { bytes: Buffer; version: string } | null {
+  const raw = getServerEnv().MYSCRIPT_CERTIFICATE_B64?.replace(/\s+/g, "") ?? "";
+  if (!raw || !/^[A-Za-z0-9+/]+={0,2}$/.test(raw)) return null;
+  const bytes = Buffer.from(raw, "base64");
+  if (bytes.length === 0) return null;
+  return { bytes, version: createHash("sha256").update(bytes).digest("hex").slice(0, 16) };
 }
 
 /**

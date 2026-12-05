@@ -86,6 +86,18 @@ public struct LiveCapabilities: Codable, Sendable, Equatable {
     public var recognizer: String
     public var liveEnabled: Bool
     public var models: Models?
+    /// "mathpix-session": lines may be read straight from Mathpix (`DirectReader`, POST
+    /// /api/live/reader-token; docs/IPAD-SPEED.md). nil: off, every read through the route.
+    public var directReader: String? = nil
+    /// The on-device reader's switch (`LIVE_ONDEVICE_READER`; docs/ONDEVICE-READER.md). Absent from older
+    /// servers: off.
+    public var onDevice: OnDeviceCapability? = nil
+
+    /// `{ reader: "myscript", mode: "off" | "shadow" | "first" }`
+    public struct OnDeviceCapability: Codable, Sendable, Equatable {
+        public var reader: String
+        public var mode: String
+    }
 }
 
 /// One line as check and solve see it (`CheckLineSchema`).
@@ -120,6 +132,17 @@ public struct CheckRequest: Encodable, Sendable, Equatable {
     public var lines: [CheckLine]
     public var focusLineId: String?
     public var userAsked: Bool
+    /// the on-device reads since the last check (docs/ONDEVICE-READER.md): logged by the server, never prompted
+    public var reads: [OnDeviceReadReport]? = nil
+}
+
+/// One line the on-device reader read (`CheckRequest.reads`).
+public struct OnDeviceReadReport: Codable, Sendable, Equatable {
+    public var lineId: String
+    public var reader: String
+    public var ms: Double
+    public var sure: Bool
+    public var agreed: Bool?
 }
 
 /// POST /api/live/solve (SSE)

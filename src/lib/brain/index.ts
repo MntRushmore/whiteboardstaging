@@ -27,7 +27,7 @@ import type { TLShapeId } from "tldraw";
 import { createEngine } from "@/lib/live/engine";
 import { arithmeticOf, bracketLine, isArithmetic, isStackRead, judgeLine, MISREAD_STACK, STACK_RING_CONFIDENCE, systemSolution } from "@/lib/live/engine/columnWork";
 import { againstProblem, answerWrittenAgain, parseStacked, rowPlaces, stackedAnalysis, workStacked } from "@/lib/live/engine/columnArithmetic";
-import { answerAfterRestatedEnd, inkLeadsWithMinus, inkTimesDots, leadingSigns, readVariants, readYoungHand, rightAnswerTo, withTrailingTimesDot } from "@/lib/live/youngHand";
+import { answerAfterRestatedEnd, inkLeadsWithMinus, inkTimesDots, leadingSigns, mixedNumberInPlay, readVariants, readYoungHand, rightAnswerTo, withTrailingTimesDot } from "@/lib/live/youngHand";
 import type { AnalyzeContext, GraphForOptions, HelpMode, InkLine, InkStroke, LineAnalysis, LiveEngine, Rect } from "@/lib/live/contracts";
 import { barGroups, fractionGroups, splitInk, type Diagram, type StrokeVerdict } from "@/lib/live/diagrams";
 import { stackGrid, stackGroups, type StackedSum } from "@/lib/live/stackedSums";
@@ -208,7 +208,7 @@ export function judgeLineOf(args: JudgeLineArgs): LineAnalysis {
  * `\approx` is an `=`; in arithmetic the signs an answer starts with are the INK's (`leadingSigns`:
  * `-54` from a wobbly `=` is `= 54`), and her own tick after the answer is dropped.
  */
-export function youngReadOf(args: { latex: string; problem?: string[] | null; strokes?: BrainStroke[]; bar?: boolean }): { latex: string } {
+export function youngReadOf(args: { latex: string; problem?: string[] | null; above?: string[] | null; strokes?: BrainStroke[]; bar?: boolean }): { latex: string } {
   need(typeof args.latex === "string", "latex is a string");
   // the problem the line is part of has no letters (`LiveLoop.arithmeticProblem`)
   const problem = Array.isArray(args.problem) ? args.problem.filter((l) => typeof l === "string" && l.trim().length > 0) : [];
@@ -219,7 +219,10 @@ export function youngReadOf(args: { latex: string; problem?: string[] | null; st
   // a raised dot her line ends with, which Mathpix dropped (`h = 94 ·` read `h = 94`): the line is not finished
   const ink = Array.isArray(args.strokes) && args.strokes.length > 0 ? args.strokes.map(toInkStroke) : [];
   // (not after a right answer: a jaggy mouse's tap after it is no `·` still to be followed — real-ink bench, v1.0)
-  const young = readYoungHand(args.latex, { arithmetic, signs, rightAnswer });
+  // a fraction whose top runs on is a squashed mixed number only where mixed numbers are in play
+  const above = Array.isArray(args.above) ? args.above.filter((l) => typeof l === "string") : [];
+  const mixed = arithmetic && mixedNumberInPlay(problem, above);
+  const young = readYoungHand(args.latex, { arithmetic, signs, rightAnswer, mixed });
   const read = withTrailingTimesDot(young, ink.length > 0 && !(rightAnswer?.(young) ?? false) && inkTimesDots(ink).trailing);
   // a division bar and the number under it (`bar`: one of the line's strokes is a `bars`' bar): Mathpix
   // drops the bar and reads `2` — the line is "divide both sides by 2" (`LiveLoop.applyRecognition`)

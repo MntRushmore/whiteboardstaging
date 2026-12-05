@@ -21,7 +21,7 @@
  */
 import type { AnalyzeContext, HelpMode, LineAnalysis, LiveEngine } from "../contracts";
 import { withoutOperationNotes } from "./annotations";
-import { readVariants } from "../youngHand";
+import { readVariants, rightAnswerTo, squashedMixedReads } from "../youngHand";
 import { parseStacked, stackedAnalysis, workStacked } from "./columnArithmetic";
 import { questionVariable, substituteLatex } from "./systems";
 
@@ -97,6 +97,8 @@ export function isArithmetic(latex: string): boolean {
 const OVERLINE_DIVISION = /^\s*(\d+)\s*\\overline\s*\{((?:\s|\\[,;:!]|\d)+)\}\s*$/;
 /** `55 r 2`, `55 R 2`: a remainder as children write it, for the young judge's `55 \text{ R } 2`. */
 const REMAINDER = /(\d)\s*(?:\\(?:text|mathrm)\s*\{\s*)?[rR](?:\s*\})?\s*(\d)/;
+/** ...every one in a line (`looksMisread`) */
+const REMAINDER_R = new RegExp(REMAINDER.source, "g");
 
 /** `h(x) = 4x + 1` (a function of one letter) … */
 const FUNCTION_DEF = /^\s*([a-zA-Z])\s*\(\s*([a-zA-Z])\s*\)\s*=\s*(.+)$/;
@@ -383,7 +385,9 @@ export function judgeLine(engine: LiveEngine, latex: string, input: WorkInput): 
     // `x = 2` solves the line above it, not the system: solved once every letter is found
     a = { ...a, solved: systemSolved(engine, latex, input.system, ctx.mode, input.above) };
   }
-  if (a.verdict === "ok" && !a.solved && !input.arithmetic && answersBySimplestForm(a, ctx, input.posed === true)) a = { ...a, solved: true };
+  if (a.verdict === "ok" && !a.solved && !input.arithmetic && answersBySimplestForm(a, ctx, input.posed === true, () => engine.analyzeLine(lastSide(latex), ctx).verdict === "ok")) {
+    a = { ...a, solved: true };
+  }
   if (a.verdict !== "mismatch" || a.solved) return a;
   // not right from the last right line: carried on from the slip right above it? Then the
   // mistake is that slip's (ringed already), and this step gets no mark of its own
@@ -500,7 +504,7 @@ export function judgeColumn(engine: LiveEngine, column: WorkColumn, mode: HelpMo
  * against a number (`x \ge 9`); a letter given its value in simplest form (`C = 10\pi`, `y = -4x + 7`).
  * And under ONE equation in x and y the tutor posed (`posed`), `y` in terms of `x` in simplest form.
  */
-function answersBySimplestForm(a: LineAnalysis, ctx: AnalyzeContext, posed = false): boolean {
+function answersBySimplestForm(a: LineAnalysis, ctx: AnalyzeContext, posed = false, endRight: () => boolean = () => false): boolean {
   const math = a.math.trim();
   if (!math) return false;
   if (a.kind === "inequality") {
@@ -515,6 +519,16 @@ function answersBySimplestForm(a: LineAnalysis, ctx: AnalyzeContext, posed = fal
     const solvedForY = /^\s*y\s*==?\s*[^y]*$/.test(ctx.original.math);
     if (m && !/y/.test(m[1]) && /x/.test(m[1]) && letters.size === 2 && letters.has("x") && letters.has("y") && !solvedForY) return simplestForm(m[1]);
   }
+  // an expression the tutor posed to simplify (`3(x + 4) - 2x`) is answered by a right line in its
+  // simplest form (`x + 12`), even as the first line. Not when the problem is already as simple as it
+  // goes (a factorising problem: copying it out is no answer), and never under an equation
+  if (ctx.original?.kind === "expression" && (a.kind === "expression" || a.kind === "equation")) {
+    // a right chain (`3x + 12 - 2x = x + 12`) answers it by its last side, when that side is the
+    // problem's value too (a chain may agree with itself and not with the problem: `3x + 4 - 2x = x + 4`)
+    const end = a.kind === "equation" ? math.split("=").pop()!.trim() : math;
+    if (!end || simplestPosed(ctx.original.math.trim()) || !simplestPosed(end)) return false;
+    return a.kind === "expression" || endRight();
+  }
   if (ctx.original) return false;
   if (a.kind === "expression") return Boolean(ctx.previous) && simplestForm(math);
   if (a.kind === "assignment" || a.kind === "function") {
@@ -522,6 +536,13 @@ function answersBySimplestForm(a: LineAnalysis, ctx: AnalyzeContext, posed = fal
     return Boolean(m) && Boolean(ctx.previous) && simplestForm(m![1]);
   }
   return false;
+}
+
+/** `simplestForm`, where a square root of a square-free whole number is one factor (`5 * sqrt(2)`) */
+function simplestPosed(math: string): boolean {
+  const squareFree = (n: number) => { for (let k = 2; k * k <= n; k++) if (n % (k * k) === 0) return false; return n > 1; };
+  const roots = math.replace(/sqrt\(\s*(\d+)\s*\)/g, (all, n: string) => (squareFree(Number(n)) ? `r${n}` : all));
+  return simplestForm(roots);
 }
 
 /**
@@ -551,13 +572,18 @@ export function simplestForm(math: string): boolean {
  */
 function looksMisread(engine: LiveEngine, latex: string, problem: readonly string[]): boolean {
   if (problem.length !== 1) return false;
-  const end = lastSide(latex).replace(/\\(?:text|mathrm|mathbb|mathbf)\s*\{([^{}]*)\}/g, "$1").replace(/\\[a-zA-Z]+/g, " ");
+  // a remainder's `R` (`3 R 2`) is the answer's own letter, not a digit misread
+  const end = lastSide(latex.replace(REMAINDER_R, "$1 $2")).replace(/\\(?:text|mathrm|mathbb|mathbf)\s*\{([^{}]*)\}/g, "$1").replace(/\\[a-zA-Z]+/g, " ");
   if (/[a-zA-Z]/.test(end) && /\d/.test(end)) return true;
+  // a fraction whose top runs on that, split, is the right answer (`52/3` for 5⅔), where no mixed
+  // number is in play: her mixed number squashed, or her own wrong improper fraction. Asked about
+  const right = rightAnswerTo(engine, problem);
+  if (right && squashedMixedReads(lastSide(latex)).some((v) => right(v))) return true;
   const read = (end.match(/\d+/g) ?? []).join("");
   if (!read) return false;
-  const right = engine.analyzeLine(`x = ${problem[0]}`, { mode: "feedback" }).solutions?.[0]?.replace(/\s/g, "");
-  if (!right || !/^-?\d+$/.test(right)) return false;
-  const digits = right.replace("-", "");
+  const value = engine.analyzeLine(`x = ${problem[0]}`, { mode: "feedback" }).solutions?.[0]?.replace(/\s/g, "");
+  if (!value || !/^-?\d+$/.test(value)) return false;
+  const digits = value.replace("-", "");
   const [short, long] = read.length < digits.length ? [read, digits] : [digits, read];
   if (long.length - short.length !== 1) return false;
   let i = 0;

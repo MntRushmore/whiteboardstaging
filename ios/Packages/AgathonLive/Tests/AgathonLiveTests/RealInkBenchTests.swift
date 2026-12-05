@@ -95,6 +95,8 @@ struct RealInkBenchTests {
         /// marks seen on a labeled line before all its strokes were written (`kind@line`): kid-visible
         /// noise on a half-written line ("check as I go")
         var earlyMarks: [String] = []
+        /// ONDEVICE=first|shadow: what the on-device reader did (`OnDeviceStats` counts)
+        var onDevice: [String: Int]? = nil
     }
 
     @Test func realInk() async throws {
@@ -141,6 +143,10 @@ struct RealInkBenchTests {
         let services = BenchServices(mode: mode, upstream: upstream, cache: cache, hintsFromServer: false,
                                      maxRecognize: int("AGATHON_BENCH_MAX_RECOGNIZE", 0), maxOther: int("AGATHON_BENCH_MAX_OTHER", 0))
         print("REALINK \(label): \(picked.count) of \(all.count) cases, mode \(mode.rawValue), pace \(fast ? "fast" : "real")")
+        // ONDEVICE=first|shadow: MyScript's reads (made beforehand by AgathonMyScriptTests, kept in the corpus folder)
+        let onDeviceMode = OnDeviceMode(lenient: env["AGATHON_REALINK_ONDEVICE"])
+        let onDevice: (OnDeviceMode, ReplayOnDeviceReader)? = onDeviceMode == .off ? nil
+            : (onDeviceMode, try ReplayOnDeviceReader(file: URL(fileURLWithPath: try #require(env["AGATHON_REALINK_ONDEVICE_READS"], "AGATHON_REALINK_ONDEVICE_READS")), brain: TestBrain.shared))
 
         let parallel = max(1, int("AGATHON_BENCH_PARALLEL", 3))
         var results: [Int: CaseOutcome] = [:]
@@ -155,7 +161,7 @@ struct RealInkBenchTests {
                 }
                 let i = next
                 next += 1
-                group.addTask { @MainActor in (i, await Self.run(picked[i], services: services, oracle: mode == .oracle, fast: fast, linePace: linePace, checking: checking)) }
+                group.addTask { @MainActor in (i, await Self.run(picked[i], services: services, oracle: mode == .oracle, fast: fast, linePace: linePace, checking: checking, onDevice: onDevice)) }
             }
             for _ in 0..<parallel { add() }
             while let (i, r) = await group.next() {
@@ -198,7 +204,8 @@ struct RealInkBenchTests {
 
     /// One attempt on its own board and loop: the page (the problem in the tutor's hand, or the kid's
     /// own page), every stroke where the kid put it with the pause before it, then Check.
-    static func run(_ c: Case, services: BenchServices, oracle: Bool, fast: Bool, linePace: Bool = false, checking: CheckTiming = .whenDone) async -> CaseOutcome? {
+    static func run(_ c: Case, services: BenchServices, oracle: Bool, fast: Bool, linePace: Bool = false, checking: CheckTiming = .whenDone,
+                    onDevice: (OnDeviceMode, ReplayOnDeviceReader)? = nil) async -> CaseOutcome? {
         let started = Date()
         let boardId = "realink-\(UUID().uuidString.lowercased().prefix(8))"
         let board = TestBoard()
@@ -211,6 +218,10 @@ struct RealInkBenchTests {
         if let hold = ProcessInfo.processInfo.environment["AGATHON_REALINK_HOLD"].flatMap(Double.init) { loop.doubtHoldMs = hold }
         // SECOND=1: the second opinion on every read (a crop with each; `BenchServices` answers it)
         if ProcessInfo.processInfo.environment["AGATHON_REALINK_SECOND"] == "1" { loop.pages.secondOpinion = true }
+        if let (mode, reader) = onDevice {
+            loop.onDevice?.reader = reader
+            loop.setOnDeviceOverride(mode)
+        }
         let clock = HeadlessBench.Clock(loop: loop, scheduler: scheduler)
         let written = Written()
         var earlyMarks: [String] = []
@@ -360,11 +371,14 @@ struct RealInkBenchTests {
             }
         }
         let solved = loop.trainingSolved
+        let od = loop.onDeviceStats
+        let onDeviceCounts: [String: Int]? = onDevice == nil ? nil : ["used": od.used, "toServer": od.toServer, "unsureKept": od.unsureKept, "agreed": od.agreed,
+                                                                        "disagreed": od.disagreed, "settled": od.settled, "reads": od.reads, "oneOff": od.oneOff]
         let (_, calls) = services.end(boardId)
         loop.stop()
         return CaseOutcome(id: c.id, grade: c.grade, category: c.category, tags: c.tags, ownPage: ownPage, lines: lines, strayRings: strayRings,
                            solvedExpected: solvedExpected, solvedGot: solved, pass: judged.pass, why: judged.why?.text, calls: calls,
-                           ms: Date().timeIntervalSince(started) * 1000, earlyMarks: earlyMarks)
+                           ms: Date().timeIntervalSince(started) * 1000, earlyMarks: earlyMarks, onDevice: onDeviceCounts)
     }
 
     // MARK: - the report
@@ -433,6 +447,8 @@ struct RealInkBenchTests {
         s += "why lines failed:\n"
         for (w, n) in why.sorted(by: { $0.value > $1.value }) { s += "  \(n) × \(w)\n" }
         s += "calls: reads \(counts.recognizeCalls) called, \(counts.recognizeCached) cached; other \(counts.otherCalls); refused \(counts.refused)\n"
+        let od = cases.compactMap(\.onDevice).reduce(into: [String: Int]()) { t, c in c.forEach { t[$0.key, default: 0] += $0.value } }
+        if !od.isEmpty { s += "on-device: \(od.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))\n" }
         if counts.secondCalls + counts.secondCached + counts.secondMisses > 0 {
             s += "second opinions: \(counts.secondCalls) called, \(counts.secondCached) cached, \(counts.secondMisses) missing\n"
         }

@@ -58,7 +58,7 @@ extension LiveLoop {
         let key = "\(above.ink.hash)|\(st.ink.hash)"
         if chainHolds[st.id] == key { return true }
         if chainsDone.contains(key) || !engineReady || !started || !connectivity.isOnline || inkOut { return false }
-        let due = [above, st].filter { $0.provider == .mathpix && rereads[$0.ink.hash] == nil }
+        let due = [above, st].filter { $0.provider.isRecognizer && rereads[$0.ink.hash] == nil }
         if due.isEmpty { return false }
         chainHolds[st.id] = key
         checkChain(st.id, key, due: due, above: above.id)
@@ -199,7 +199,7 @@ extension LiveLoop {
     /// the look is out (the line waits, no "?").
     func lookAgainAtUnsureAnswer(_ st: LiveLine) -> Bool {
         let hash = st.ink.hash
-        guard !hash.isEmpty, st.provider == .mathpix, st.confidence < LiveLimits.minConfidence,
+        guard !hash.isEmpty, st.provider.isRecognizer, st.confidence < LiveLimits.minConfidence,
               st.analysis?.verdict == "ok", st.analysis?.solved == true,
               st.latex.range(of: #"^\s*=?\s*-?\s*\d+\s*$"#, options: .regularExpression) != nil else { return false }
         if let look = unsureAnswerLooks[hash] { return look == nil }

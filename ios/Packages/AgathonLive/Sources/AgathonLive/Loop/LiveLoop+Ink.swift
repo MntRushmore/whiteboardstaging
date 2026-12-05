@@ -79,6 +79,7 @@ extension LiveLoop {
             earlyTimer = nil
             earlyStroke = nil
         }
+        onDeviceInk(fresh: change.origin == .kid && !inkChanged && !erased ? finished : [], changed: touchedIds)
         markUnsettled()
         for s in finished {
             let box = StrokeBounds.of(s)
@@ -124,6 +125,7 @@ extension LiveLoop {
             guard let key = rt[st.id]?.markKey else { continue }
             let kind: LiveMarks.Kind? = key.hasPrefix("circle:") ? .circle : key.hasPrefix("check:") ? .check : nil
             guard let kind, MarkSettler.inkExtendsLine(ink, st.bounds) else { continue }
+            if kind == .check { metrics.ticksTakenBack += 1 }
             // the clustering has the last word on whether this ink is more of the line (`remarkUnchanged`)
             rt[st.id, default: LineRuntime()].unrungStrokes = st.ink.strokeIds
             rt[st.id, default: LineRuntime()].unrungKind = kind

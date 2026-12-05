@@ -202,6 +202,18 @@ public final class LiveLoop: ObservableObject {
     var earlyUnused = Set<String>()
     /// early reads that failed (not stopped): the gate's read of that ink takes the same error
     var earlyFailures: [String: Error] = [:]
+    /// with a flat-priced reader, read a finished-looking line on a guess and land its mark when the
+    /// kid's pause allows (`EarlyTrigger.prefetch`, `.ahead`; docs/IPAD-SPEED.md). On by default; it
+    /// does nothing while `LiveServices.readsAreFlat` is false
+    public var prefetchesWhenFlat = true
+    /// a fixed wait before a guess instead of `LiveTiming.prefetchMs` (the timing bench)
+    var prefetchDelayOverride: Double?
+    var aheadTimer: LiveTimer?
+    var earlyCommitTimer: LiveTimer?
+    /// when the kid's last fresh stroke landed (ms): a guess's mark waits for their pause from then
+    var earlyPenUpAt = 0.0
+    /// early reads whose mark may land early, by payload hash: when (ms); absent, the gate's
+    var earlyCommits: [String: Double] = [:]
     /// when the loop last called the server (ms): a long quiet warms the road before the next read
     var lastCallAt = -Double.infinity
 
@@ -305,7 +317,7 @@ public final class LiveLoop: ObservableObject {
                 scheduler: LiveScheduler? = nil, connectivity: LiveConnectivity? = nil) {
         self.board = board
         self.boardId = boardId
-        self.services = services
+        self.services = OnDeviceServices.wrap(services, brain: brain)
         self.brain = brain
         self.background = background ?? LiveLoop.backgroundBrain
         let clock = scheduler ?? MainScheduler()
@@ -313,6 +325,7 @@ public final class LiveLoop: ObservableObject {
         self.connectivity = connectivity ?? NetworkConnectivity()
         learning = LiveLearning(boardId: boardId, brain: brain, scheduler: clock)
         self.settings = settings ?? LiveSettings.load(boardId: boardId)
+        onDeviceAttach()
     }
 
     /// The app's second brain, for "Now you try" (one JavaScriptCore context of its own).
@@ -335,7 +348,7 @@ public final class LiveLoop: ObservableObject {
         if !passive && hintWriter == nil && HintWording.debugEnabled { hintWriter = HintWording.onDevice() }
         if !passive && LivePages.secondOpinionDebug { pages.secondOpinion = true }
         // the learning record: the signed-in student's, when the services know the backend
-        if !passive, learning.connectsAutomatically, learning.recorder == nil, let backend = (services as? LiveAPIServices)?.backend {
+        if !passive, learning.connectsAutomatically, learning.recorder == nil, let backend = (OnDeviceServices.unwrap(services) as? LiveAPIServices)?.backend {
             learning.connect(backend: backend)
         }
         track { [weak self] in
@@ -420,6 +433,7 @@ public final class LiveLoop: ObservableObject {
         settled = false
         cancelHandwriting()
         dropEarlyReads()
+        dropOnDevice()
         // problem pages: what the loop remembered of the page left (its records keep what matters)
         pages.reset()
         for r in rt.values {
@@ -653,6 +667,10 @@ public struct LiveMetrics: Equatable, Sendable {
     public var readsEarlyCancelled = 0
     /// early reads that let the gate finish before its time
     public var earlyFlushes = 0
+    /// …of the early reads, those made on a guess with a flat-priced reader (`prefetch`, `ahead`)
+    public var readsGuessed = 0
+    /// ticks taken off a line again because the kid wrote on in it (a tick that changed after it showed)
+    public var ticksTakenBack = 0
     /// lines held at a gate because they stopped part-way (each a read not made then)
     public var linesHeld = 0
     /// Solve asked → the tutor's first stroke of the steps
