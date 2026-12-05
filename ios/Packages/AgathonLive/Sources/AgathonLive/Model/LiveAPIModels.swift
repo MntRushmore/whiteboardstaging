@@ -86,6 +86,9 @@ public struct LiveCapabilities: Codable, Sendable, Equatable {
     public var recognizer: String
     public var liveEnabled: Bool
     public var models: Models?
+    /// "mathpix-session": lines may be read straight from Mathpix (`DirectReader`, POST
+    /// /api/live/reader-token; docs/IPAD-SPEED.md). nil: off, every read through the route.
+    public var directReader: String? = nil
 }
 
 /// One line as check and solve see it (`CheckLineSchema`).

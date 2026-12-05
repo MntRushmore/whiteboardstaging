@@ -19,6 +19,17 @@ public protocol LiveServices: Sendable {
     func check(_ request: CheckRequest) -> LiveEventStream
     /// POST /api/live/solve (SSE): `meta`, `step`*, `done` (10 ink)
     func solve(_ request: SolveRequest) -> LiveEventStream
+    /// A read is coming soon (the kid's pen went down): get the reader ready — a direct session
+    /// minted ahead of time, the connection open (`DirectReader.prepare`). Cheap; called often.
+    func prepareReads()
+    /// Reads are flat-priced right now (a live Mathpix strokes session): a read made on a guess,
+    /// before the kid is surely done, costs no more money (`LiveLoop+ReadEarly`'s prefetch).
+    var readsAreFlat: Bool { get }
+}
+
+public extension LiveServices {
+    func prepareReads() {}
+    var readsAreFlat: Bool { false }
 }
 
 /// The Live routes over AgathonKit: `APIClient` for the JSON routes, `LiveAPI` for the streams.
@@ -36,19 +47,25 @@ public final class LiveAPIServices: LiveServices {
     /// Fields every body carries besides its own (SAT mode's `sat_question_id`, docs/SAT-MODE.md); empty
     /// on an ordinary board.
     public let tag: LiveRequestTag
+    /// Reads straight from Mathpix when the server allows it (docs/IPAD-SPEED.md); nil: always the route.
+    public let direct: DirectReader?
 
+    /// - Parameter direct: the reader straight to Mathpix; the app's boards pass the backend's shared
+    ///   one (`DirectReader.shared(for:)`). Never used on an SAT page (its reads carry `sat_question_id`).
     public init(api: APIClient, live: LiveAPI, recognizeTimeout: Duration = .milliseconds(Int(LiveTiming.recognizeTimeoutMs)),
-                backend: AgathonBackend? = nil, misread: (from: String, to: String)? = nil, tag: LiveRequestTag = LiveRequestTag()) {
+                backend: AgathonBackend? = nil, misread: (from: String, to: String)? = nil, tag: LiveRequestTag = LiveRequestTag(),
+                direct: DirectReader? = nil) {
         self.api = api
         self.live = live
         self.recognizeTimeout = recognizeTimeout
         self.backend = backend
         self.misread = misread
         self.tag = tag
+        self.direct = direct
     }
 
     @MainActor public convenience init(backend: AgathonBackend, misread: (from: String, to: String)? = nil, tag: LiveRequestTag = LiveRequestTag()) {
-        self.init(api: backend.api, live: backend.live, backend: backend, misread: misread, tag: tag)
+        self.init(api: backend.api, live: backend.live, backend: backend, misread: misread, tag: tag, direct: DirectReader.shared(for: backend.api))
     }
 
     static func flat(_ latex: String) -> String {
@@ -66,14 +83,42 @@ public final class LiveAPIServices: LiveServices {
 
     public func capabilities() async throws -> LiveCapabilities {
         let api = self.api
-        return try await withDeadline(AIDeadline.capabilities) { try await api.get(Self.recognizePath, as: LiveCapabilities.self) }
+        let caps = try await withDeadline(AIDeadline.capabilities) { try await api.get(Self.recognizePath, as: LiveCapabilities.self) }
+        direct?.configure(caps.directReader)
+        return caps
     }
 
+    public func prepareReads() {
+        direct?.prepare()
+    }
+
+    public var readsAreFlat: Bool { tag.satQuestionId == nil && (direct?.sessionLive ?? false) }
+
+    /// One line read: straight from Mathpix on a live session (`DirectReader`), else — and whenever
+    /// that read fails for any reason but the ink — through the route, as always. A line Mathpix
+    /// could not make sense of is answered as the route answers it, so the loop's crop retry goes
+    /// through the route's crop reader. Reads with a crop (the vision reader, the crop retry, the
+    /// second opinion) always go through the route.
     public func recognize(_ request: RecognizeRequest) async throws -> RecognizeResponse {
         let api = self.api
         let body = tag.wrap(request)
+        let plain = request.crop == nil && request.cropOnly != true && request.secondOpinion != true && tag.satQuestionId == nil
+        let direct = plain ? self.direct : nil
         var res = try await Self.withTimeout(recognizeTimeout) {
-            try await api.post(Self.recognizePath, body: body, as: RecognizeResponse.self)
+            if let direct {
+                do {
+                    if let res = try await direct.read(request) { return res }
+                } catch DirectReadError.unreadable {
+                    throw DirectReader.unreadableFailure
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // a refused token, the network, a timeout, Mathpix's 5xx: the route reads it
+                    DirectReader.log.notice("live: direct read failed (\(String(describing: error), privacy: .public)): through the route")
+                }
+                try Task.checkCancellation()
+            }
+            return try await api.post(Self.recognizePath, body: body, as: RecognizeResponse.self)
         }
         if let wrong = misreading(res.latex) { res.latex = wrong }
         return res
