@@ -41,6 +41,11 @@ export const PUBLIC_ROUTES = Object.freeze([
   "src/app/api/health/route.ts",
   // Trial-reminder cron: no user JWT exists; the shared CRON_SECRET bearer token is the auth.
   "src/app/api/cron/trial-reminders/route.ts",
+  // The bug agent (hourly cloud agent): no user JWT; the BUG_AGENT_TOKEN bearer (agentGate) is the auth.
+  "src/app/api/agent/bugs/route.ts",
+  "src/app/api/agent/bugs/[id]/route.ts",
+  "src/app/api/agent/bugs/[id]/reply/route.ts",
+  "src/app/api/agent/bugs/[id]/screenshot/route.ts",
   // The weekly report email's unsubscribe: opened from a mail app, signed out; the link's HMAC
   // (under REPORT_LINK_SECRET, else CRON_SECRET) is the auth. GET only asks; POST (the page's
   // button, or RFC 8058 one-click) turns that account's email off, and that is all it can do.
@@ -85,6 +90,10 @@ export const PUBLIC_ROUTE_REASONS = Object.freeze({
   "src/app/api/client-errors/route.ts": "browser error reports, sent signed out too; per-IP limit, 16 KB body cap, zod; logs only",
   "src/app/api/health/route.ts": "uptime monitor probe; answers { ok, db, release } only",
   "src/app/api/cron/trial-reminders/route.ts": "Vercel cron; requires Authorization: Bearer CRON_SECRET",
+  "src/app/api/agent/bugs/route.ts": "bug agent; requires Authorization: Bearer BUG_AGENT_TOKEN",
+  "src/app/api/agent/bugs/[id]/route.ts": "bug agent; requires Authorization: Bearer BUG_AGENT_TOKEN",
+  "src/app/api/agent/bugs/[id]/reply/route.ts": "bug agent; requires Authorization: Bearer BUG_AGENT_TOKEN",
+  "src/app/api/agent/bugs/[id]/screenshot/route.ts": "bug agent; requires Authorization: Bearer BUG_AGENT_TOKEN",
   "src/app/api/report/unsubscribe/route.ts": "email unsubscribe link; requires an HMAC of the user id under REPORT_LINK_SECRET (else CRON_SECRET); GET only asks, POST only turns the weekly email off",
   "src/app/api/try/check/route.ts": "the try board, for visitors with no account; same-origin only, 1 MB body cap, zod, per-IP and per-day read limits; one Mathpix read, stores nothing",
   "src/app/api/sat/anon/route.ts": "SAT mode's anonymous session for the iPad app only: App Attest required (no web path), 1 KB body cap, zod, per-IP and per-key limits; makes a Supabase anonymous user that can use SAT mode and nothing else",
@@ -108,6 +117,8 @@ export const NO_BODY_ROUTES = Object.freeze([
   "src/app/api/live/reader-token/route.ts", // POST with an empty body: mints a Mathpix strokes-session token for the caller
   "src/app/api/health/route.ts", // GET only
   "src/app/api/cron/trial-reminders/route.ts", // GET only (Vercel cron); ?dryRun=1 is a query param
+  "src/app/api/agent/bugs/route.ts", // GET only (the bug agent's queue)
+  "src/app/api/agent/bugs/[id]/screenshot/route.ts", // GET only
   "src/app/api/email/welcome/route.ts", // POST with an empty body: the server decides who and whether
   "src/app/api/family/route.ts", // GET (?tz= is a query param) and DELETE (every kid of the caller's family), no body
   "src/app/api/admin/overview/route.ts", // GET only
@@ -130,6 +141,54 @@ export const NO_BODY_ROUTES = Object.freeze([
 ]);
 
 export const API_ROUTES = Object.freeze([
+  {
+    path: "/api/agent/bugs",
+    file: "src/app/api/agent/bugs/route.ts",
+    methods: ["GET"],
+    auth: "public",
+    limit: "ip:agentBugs",
+    body: "none",
+    // 401 without `Authorization: Bearer <BUG_AGENT_TOKEN>`; 503 when BUG_AGENT_TOKEN / the database are unset.
+    withoutTokenStatus: [401, 503],
+    purpose: "Bug agent: the queue of bug reports (?status=new&limit=20), no reporter identity",
+    status: "active",
+  },
+  {
+    path: "/api/agent/bugs/[id]",
+    file: "src/app/api/agent/bugs/[id]/route.ts",
+    methods: ["PATCH"],
+    auth: "public",
+    limit: "ip:agentBugsItem",
+    body: "zod",
+    // 401 without `Authorization: Bearer <BUG_AGENT_TOKEN>`; 503 when BUG_AGENT_TOKEN / the database are unset.
+    withoutTokenStatus: [401, 503],
+    purpose: "Bug agent: set a report's status and append a stamped note to its admin note",
+    status: "active",
+  },
+  {
+    path: "/api/agent/bugs/[id]/reply",
+    file: "src/app/api/agent/bugs/[id]/reply/route.ts",
+    methods: ["POST"],
+    auth: "public",
+    limit: "ip:agentBugsReply",
+    body: "zod",
+    // 401 without `Authorization: Bearer <BUG_AGENT_TOKEN>`; 503 when BUG_AGENT_TOKEN / the database are unset.
+    withoutTokenStatus: [401, 503],
+    purpose: "Bug agent: a reply the reporter sees in the app's Bug reports (needs BUG_AGENT_ADMIN_ID)",
+    status: "active",
+  },
+  {
+    path: "/api/agent/bugs/[id]/screenshot",
+    file: "src/app/api/agent/bugs/[id]/screenshot/route.ts",
+    methods: ["GET"],
+    auth: "public",
+    limit: "ip:agentBugsShot",
+    body: "none",
+    // 401 without `Authorization: Bearer <BUG_AGENT_TOKEN>`; 503 when BUG_AGENT_TOKEN / the database are unset.
+    withoutTokenStatus: [401, 503],
+    purpose: "Bug agent: the report's screenshot of the board",
+    status: "active",
+  },
   {
     path: "/api/app/attest/challenge",
     file: "src/app/api/app/attest/challenge/route.ts",
