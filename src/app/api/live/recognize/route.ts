@@ -8,7 +8,7 @@ import {
   type RecognizeResponse,
   type StrokePayload,
 } from "@/lib/live/contracts";
-import { getCropReader, getDirectReader, getLiveModels, getSecondOpinion } from "@/lib/env";
+import { getCropReader, getDirectReader, getLiveModels, getOnDeviceReader, getSecondOpinion } from "@/lib/env";
 import { json, requireUser } from "@/lib/server/auth";
 import { enforceInk, runCharged } from "@/lib/server/billing";
 import { errorResponse, recordRouteEvent } from "@/lib/server/request";
@@ -75,6 +75,7 @@ export async function GET(req: Request) {
       models: { check: models.check, solve: models.solve, vision: models.vision },
       // the iPad may read straight from Mathpix (POST /api/live/reader-token; docs/IPAD-SPEED.md)
       ...(getDirectReader() ? { directReader: "mathpix-session" } : {}),
+      onDevice: getOnDeviceReader(),
     });
     return withRequestId(Response.json(body, { headers: { "Cache-Control": "no-store" } }), requestId);
   } catch (err) {

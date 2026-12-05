@@ -25,6 +25,8 @@ enum EarlyTrigger: String {
     /// a flat-priced reader: any line still waiting is read a little before its quiet gate runs out,
     /// so the gate finds its reply waiting
     case ahead
+    /// the on-device reader's read of the line is in and sure, and the line looks finished (`LiveLoop+OnDevice`)
+    case onDeviceSettled
 }
 
 /// Reading early: the tick lands sooner without reading anything twice.
@@ -200,7 +202,8 @@ extension LiveLoop {
             // when its mark may land: at once (a pause long enough, the hover), when the kid's own pause
             // says so (a guess at a finished-looking line), or at the gate (nil)
             let commitAt: Double? = switch trigger {
-            case .pause, .hover: self.scheduler.now
+            // the on-device read is in, sure and the line looks finished (`LiveLoop+OnDevice` checked)
+            case .pause, .hover, .onDeviceSettled: self.scheduler.now
             case .prefetch: (self.earlyDelayOverride ?? self.rhythm.delayMs).map { penUpAt + $0 }
             case .ahead: nil
             }

@@ -491,7 +491,7 @@ extension LiveLoop {
         let fixed = fixedReading(id, hash: st.ink.hash)
         st.latex = fixed ?? read
         st.confidence = fixed != nil ? 1 : reread == nil ? (rowsConfidence ?? res.confidence) : max(res.confidence, LiveLimits.minConfidence)
-        st.provider = fixed != nil ? .fixed : reread == nil ? (res.provider == "vision" ? .vision : .mathpix) : .reread
+        st.provider = fixed != nil ? .fixed : reread == nil ? (res.provider == "vision" ? .vision : res.provider == "myscript" ? .myscript : .mathpix) : .reread
         noteSecondOpinion(id, res, read: st.latex)
         st.updatedAt = scheduler.now
         if st.modelWarned != nil && st.modelWarned != st.latex { st.modelWarned = nil }

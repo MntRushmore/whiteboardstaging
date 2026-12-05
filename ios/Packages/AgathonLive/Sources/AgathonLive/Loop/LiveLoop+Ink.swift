@@ -79,6 +79,7 @@ extension LiveLoop {
             earlyTimer = nil
             earlyStroke = nil
         }
+        onDeviceInk(fresh: change.origin == .kid && !inkChanged && !erased ? finished : [], changed: touchedIds)
         markUnsettled()
         for s in finished {
             let box = StrokeBounds.of(s)

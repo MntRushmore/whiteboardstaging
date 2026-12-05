@@ -56,3 +56,9 @@ next-env.d.ts
 # Swift packages built with `swift test`
 ios/Packages/*/.build/
 scripts/sat/e2e/.out/
+
+# The iPad's on-device reader's licence and recognition assets (scripts/ios-myscript-setup.sh): MyScript's,
+# never committed (the repo is public)
+ios/Support/Secrets/
+MyCertificate.c
+*.cert

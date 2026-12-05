@@ -488,6 +488,51 @@ export const RecognizeResponseSchema = z.object({
   agree: z.boolean().optional(),
 });
 export type RecognizeResponse = z.infer<typeof RecognizeResponseSchema>;
+/** The iPad's on-device handwriting reader (docs/ONDEVICE-READER.md): off, shadow (it reads beside Mathpix
+ * and only logs whether they agree) or first (its read is used at once when sure; Mathpix confirms). */
+export const ON_DEVICE_MODES = ["off", "shadow", "first"] as const;
+export type OnDeviceMode = (typeof ON_DEVICE_MODES)[number];
+export const OnDeviceReaderSchema = z.object({
+  reader: z.literal("myscript"),
+  mode: z.enum(ON_DEVICE_MODES),
+});
+export type OnDeviceReader = z.infer<typeof OnDeviceReaderSchema>;
+
+/**
+ * GET /api/live/ondevice-license: the on-device reader's licence, delivered at run time (never in the
+ * app), to a signed-in user when the switch is not off, and to an admin always (their Account override).
+ * `?have=<version>` with the version the iPad already keeps: `unchanged`, no bytes.
+ */
+export const OnDeviceLicenseQuerySchema = z.object({ have: z.string().regex(/^[0-9a-f]{16}$/).optional() });
+export const OnDeviceLicenseResponseSchema = z
+  .object({
+    reader: z.literal("myscript"),
+    mode: z.enum(ON_DEVICE_MODES),
+    /** the first 16 hex of the certificate's SHA-256 */
+    version: z.string().regex(/^[0-9a-f]{16}$/),
+    /** the certificate's bytes, base64; absent when `unchanged` */
+    certificate: z.string().min(1).optional(),
+    unchanged: z.boolean().optional(),
+  })
+  .strict();
+export type OnDeviceLicenseResponse = z.infer<typeof OnDeviceLicenseResponseSchema>;
+
+/**
+ * One line the iPad read on the device since its last check (`CheckRequest.reads`), so the server still
+ * sees the reads that never came to /api/live/recognize: logged with the check, never sent to the model.
+ */
+export const OnDeviceReadReportSchema = z.object({
+  lineId: z.string().min(1).max(64),
+  reader: z.literal("myscript"),
+  /** the reader's time after the line's last stroke (ms) */
+  ms: z.number().min(0).max(60_000),
+  /** the read was sure: it was the line's reading with no Mathpix call */
+  sure: z.boolean(),
+  /** Mathpix read it too and they agreed / disagreed; absent when only the reader read it */
+  agreed: z.boolean().optional(),
+});
+export type OnDeviceReadReport = z.infer<typeof OnDeviceReadReportSchema>;
+
 export const CapabilitiesResponseSchema = z.object({
   recognizer: z.enum(["mathpix", "vision"]),
   liveEnabled: z.boolean(),
@@ -497,6 +542,8 @@ export const CapabilitiesResponseSchema = z.object({
    * (`LIVE_DIRECT_READER=mathpix-session`; docs/IPAD-SPEED.md). Absent: off, read through this route.
    */
   directReader: z.literal("mathpix-session").optional(),
+  /** The on-device reader's switch (`LIVE_ONDEVICE_READER`; unset: off). Optional: apps before it ignore it. */
+  onDevice: OnDeviceReaderSchema.optional(),
 });
 export type CapabilitiesResponse = z.infer<typeof CapabilitiesResponseSchema>;
 
@@ -554,6 +601,8 @@ export const CheckRequestSchema = z
     crop: z.string().startsWith("data:image/").max(280_000).optional(),
     /** what the tutor knows about this student (their weak skills, the mistakes they keep making) */
     learner: LearnerHintSchema.optional(),
+    /** the iPad's on-device reads since its last check (docs/ONDEVICE-READER.md): logged, never prompted */
+    reads: z.array(OnDeviceReadReportSchema).max(60).optional(),
   })
   .refine((r) => !r.crop || (r.userAsked && Boolean(r.focusLineId)), {
     message: "crop is only accepted on an explicit request for a focus line",

@@ -98,6 +98,12 @@ public enum LiveActivity: Equatable, Sendable {
 public enum ReadProvider: String, Sendable, Equatable {
     /// `fixed`: the kid (or a grown-up) picked or typed the line's reading ("Fix what I read")
     case none, mathpix, vision, reread, restored, fixed
+    /// the on-device reader's (MyScript; docs/ONDEVICE-READER.md)
+    case myscript
+
+    /// a recognizer's read of the strokes (Mathpix's or the on-device reader's): its doubt is asked about,
+    /// and the second reader may look again before a ring
+    public var isRecognizer: Bool { self == .mathpix || self == .myscript }
 }
 
 /// When the tutor judges the kid's lines (docs/PROBLEM-PAGES.md, "Check when done").

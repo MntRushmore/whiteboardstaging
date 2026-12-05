@@ -1,5 +1,7 @@
 import AgathonBrain
 import AgathonKit
+import AgathonLive
+import AgathonMyScript
 import AgathonStore
 import SwiftUI
 
@@ -16,6 +18,10 @@ struct AgathonApp: App {
         let backend = AgathonBackend(release: AppConfig.release)
         _backend = State(initialValue: backend)
         _planStore = State(initialValue: PlanStore(backend: backend))
+        // The on-device reader (docs/ONDEVICE-READER.md). Nothing of it runs until a board's mode (the
+        // server's, or an admin's) turns it on; then its licence comes from the server and its assets
+        // download (On-Demand Resources) while Mathpix reads.
+        OnDeviceReaders.shared = MyScriptSupply.reader(api: backend.api)
     }
 
     var body: some Scene {
