@@ -122,8 +122,8 @@ struct OnDeviceTests {
 
     @Test func firstTwoReadersDisagreeingAskInsteadOfRinging() async throws {
         let h = Harness()
-        let w = Work("2x + 3 = 11", "2x = 9")
-        // the kid's step is right, Mathpix misreads it as a slip; the reader is unsure (a stray symbol)
+        // the kid's step (synthetic ink), which Mathpix reads as a slip; the reader is unsure (a stray symbol)
+        let w = Work("2x + 3 = 11", "2x = 24")
         let r = reader([w.problem.count: "2x + 3 = 11", w.step.count: "2x = 8 \\Sigma"])
         use(h, r, .first)
         await h.start()
@@ -193,7 +193,9 @@ struct OnDeviceTests {
         await h.pass(50)
         #expect(r.open == 1, "ink rubbed out: its line's recognizer goes")
         // more lines than are kept: the oldest go
-        for k in 0..<5 { h.board.kidWrites(KidHands.strokes("x = \(k)", at: Vec2(200, 320 + 100 * Double(k)), scale: 1.4)) }
+        for (k, latex) in ["x = 1", "x = 3", "x = 4", "x = 5", "2x = 2"].enumerated() {
+            h.board.kidWrites(KidHands.strokes(latex, at: Vec2(200, 320 + 100 * Double(k)), scale: 1.4))
+        }
         await h.pass(50)
         #expect(r.open <= OnDeviceTiming.maxLines)
         h.loop.setOnDeviceOverride(.off)
