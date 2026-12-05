@@ -19,6 +19,12 @@ enum EarlyTrigger: String {
     case pause
     /// the hovering Pencil left the line
     case hover
+    /// a flat-priced reader (`LiveServices.readsAreFlat`): a line that looks finished is read on a
+    /// guess right after the pen lifts; its mark lands when the kid's pause makes it safe
+    case prefetch
+    /// a flat-priced reader: any line still waiting is read a little before its quiet gate runs out,
+    /// so the gate finds its reply waiting
+    case ahead
 }
 
 /// Reading early: the tick lands sooner without reading anything twice.
@@ -34,6 +40,14 @@ enum EarlyTrigger: String {
 ///   (`LineShape.looksFinished`);
 /// - **the Pencil hovering away from the line** (iPads that report hover), at once.
 ///
+/// With a flat-priced reader (a live Mathpix strokes session: `LiveServices.readsAreFlat`, docs/
+/// IPAD-SPEED.md) a read on a guess costs no more money, so the read is split from the mark: a line
+/// that looks finished is read `LiveTiming.prefetchMs` after the pen lifts (`.prefetch`), any other
+/// line `LiveTiming.aheadLeadMs` before its gate (`.ahead`), and the reply waits for the moment the
+/// mark may land — the kid's own pause (`PenRhythm.delayMs`, as above), the hover, or the gate. The
+/// read's time is hidden inside the wait the kid's rhythm needs anyway. New ink drops a guess as it
+/// drops any early read; no mark lands sooner than it would have with the read already in.
+///
 /// Its reply goes in the payload-hash cache. When it lands and the kid has not written since, the
 /// gate is done waiting (the kid has been quiet the gate's time by then). When the gate runs out
 /// first, its read waits for this one instead of asking again. New ink in that line stops it (its
@@ -47,11 +61,27 @@ extension LiveLoop {
         rhythm.stroke(box, at: scheduler.now)
         earlyTimer?.cancel()
         earlyTimer = nil
+        aheadTimer?.cancel()
+        aheadTimer = nil
         guard readsEarly, settings.enabled else {
             earlyStroke = nil
             return
         }
         earlyStroke = (s.id.rawValue, inkSeq)
+        earlyPenUpAt = scheduler.now
+        // a flat-priced reader: read on a guess now, land the mark when it is safe
+        if prefetchesWhenFlat && services.readsAreFlat {
+            earlyTimer = scheduler.after(prefetchDelayOverride ?? LiveTiming.prefetchMs) { [weak self] in
+                self?.earlyTimer = nil
+                self?.readEarly(.prefetch)
+            }
+            let gate = pendingRewrite ? LiveTiming.rewriteQuietMs : LiveTiming.quietMs
+            aheadTimer = scheduler.after(max(0, gate - LiveTiming.aheadLeadMs)) { [weak self] in
+                self?.aheadTimer = nil
+                self?.readEarly(.ahead)
+            }
+            return
+        }
         // a pause alone reads it only for a kid whose pauses inside a line are short enough
         guard let delay = earlyDelayOverride ?? rhythm.delayMs else { return }
         earlyTimer = scheduler.after(delay) { [weak self] in
@@ -64,9 +94,12 @@ extension LiveLoop {
     /// ink touches are stopped and dropped.
     func earlyInkChanged(boxes: [BrainRect], ids: Set<String>) {
         inkSeq += 1
+        earlyCommitTimer?.cancel()
+        earlyCommitTimer = nil
         for (hash, early) in earlyReads where !early.strokeIds.isDisjoint(with: ids) || boxes.contains(where: { PenRhythm.joins($0, early.box) }) {
             early.task.cancel()
             earlyReads[hash] = nil
+            earlyCommits[hash] = nil
             metrics.readsEarlyCancelled += 1
         }
     }
@@ -77,7 +110,11 @@ extension LiveLoop {
         rhythm.penDown(at: scheduler.now)
         earlyTimer?.cancel()
         earlyTimer = nil
+        aheadTimer?.cancel()
+        aheadTimer = nil
         warmRoad()
+        // a direct reader's session minted (or renewed) and its connection open before the line is done
+        services.prepareReads()
     }
 
     /// A hovering Pencil moved (page units), or the hover ended (nil). Leaving the line just
@@ -91,6 +128,11 @@ extension LiveLoop {
     func dropEarlyReads() {
         earlyTimer?.cancel()
         earlyTimer = nil
+        aheadTimer?.cancel()
+        aheadTimer = nil
+        earlyCommitTimer?.cancel()
+        earlyCommitTimer = nil
+        earlyCommits.removeAll()
         earlyStroke = nil
         for early in earlyReads.values { early.task.cancel() }
         earlyReads.removeAll()
@@ -118,10 +160,16 @@ extension LiveLoop {
     func readEarly(_ trigger: EarlyTrigger) {
         guard readsEarly, let target = earlyStroke, target.seq == inkSeq, !penDown, !board.isPenDown,
               quietTimer != nil, dirtyStrokes.contains(target.id), canReadEarly else { return }
-        // once per stroke
-        earlyStroke = nil
-        earlyTimer?.cancel()
-        earlyTimer = nil
+        let guess = trigger == .prefetch || trigger == .ahead
+        if !guess {
+            // once per stroke (a guess leaves the hover its turn)
+            earlyStroke = nil
+            earlyTimer?.cancel()
+            earlyTimer = nil
+            aheadTimer?.cancel()
+            aheadTimer = nil
+        }
+        let penUpAt = earlyPenUpAt
         let screen = board.currentScreenID
         let strokes = board.store.kidStrokes(on: screen)
         let previous = lines.values.map(\.ink)
@@ -142,14 +190,27 @@ extension LiveLoop {
             let boxes = mine.map(Self.box)
             // a line that stops part-way is held at the gate: a hover away from it reads nothing yet either
             if self.holdsUnfinished && LineShape.endsMidExpression(boxes, answerAfterEquals: answerWanted) { return }
-            if trigger == .pause {
+            if trigger == .pause || trigger == .prefetch {
                 guard let last = mine.first(where: { $0.id == target.id }).map(Self.box),
                       LineShape.looksFinished(boxes, last: last, answerAfterEquals: answerWanted) else { return }
             }
             guard let payload = try? await self.brain.recognizerPayload(mine, line: PayloadLine(id: line.id, strokeIds: line.strokeIds, bounds: line.bounds)),
-                  self.stillQuiet(gen, seq, screen), self.quietTimer != nil, self.dirtyStrokes.contains(target.id),
-                  self.cache.peek(payload.hash) == nil, self.earlyReads[payload.hash] == nil, self.canReadEarly else { return }
-            self.startEarlyRead(payload, line: line, seq: seq, trigger: trigger)
+                  self.stillQuiet(gen, seq, screen), self.quietTimer != nil, self.dirtyStrokes.contains(target.id) else { return }
+            let hash = payload.hash
+            // when its mark may land: at once (a pause long enough, the hover), when the kid's own pause
+            // says so (a guess at a finished-looking line), or at the gate (nil)
+            let commitAt: Double? = switch trigger {
+            case .pause, .hover: self.scheduler.now
+            case .prefetch: (self.earlyDelayOverride ?? self.rhythm.delayMs).map { penUpAt + $0 }
+            case .ahead: nil
+            }
+            // already read on a guess (in flight, or in and waiting): only its mark may come sooner
+            if self.earlyReads[hash] != nil || self.earlyUnused.contains(hash) {
+                if let commitAt { self.commitEarly(hash, at: commitAt, seq: seq) }
+                return
+            }
+            guard self.cache.peek(hash) == nil, self.canReadEarly else { return }
+            self.startEarlyRead(payload, line: line, seq: seq, trigger: trigger, commitAt: commitAt)
         }
     }
 
@@ -158,7 +219,7 @@ extension LiveLoop {
         gen == generation && seq == inkSeq && screen == board.currentScreenID && !penDown && !board.isPenDown
     }
 
-    func startEarlyRead(_ payload: RecognizerPayload, line: InkLine, seq: Int, trigger: EarlyTrigger) {
+    func startEarlyRead(_ payload: RecognizerPayload, line: InkLine, seq: Int, trigger: EarlyTrigger, commitAt: Double?) {
         let hash = payload.hash
         var request = RecognizeRequest(boardId: boardId, lineId: line.id, payload: payload)
         // the second opinion (docs/PROBLEM-PAGES.md) rides on the early read: it is the line's read
@@ -172,6 +233,8 @@ extension LiveLoop {
         readsInFlight += 1
         count("recognize")
         metrics.readsEarly += 1
+        if trigger == .prefetch || trigger == .ahead { metrics.readsGuessed += 1 }
+        if let commitAt { earlyCommits[hash] = commitAt }
         let started = scheduler.now
         let gen = generation
         let task = Task<RecognizeResponse, Error> { try await services.recognize(request) }
@@ -198,14 +261,37 @@ extension LiveLoop {
                 self.cache[hash] = res
                 self.earlyUnused.insert(hash)
             }
-            // the kid has not written since: they have been quiet the gate's time, the gate is done
-            guard seq == self.inkSeq, !self.penDown, !self.board.isPenDown, let gate = self.quietTimer else { return }
-            gate.cancel()
-            self.quietTimer = nil
-            self.pendingRewrite = false
-            self.metrics.earlyFlushes += 1
-            self.flush()
+            self.landEarly(hash, seq: seq)
         }
+    }
+
+    /// The mark of an early read may land at `at` (ms on the loop's clock), or sooner than it was going to.
+    func commitEarly(_ hash: String, at: Double, seq: Int) {
+        if let current = earlyCommits[hash], current <= at { return }
+        earlyCommits[hash] = at
+        if earlyUnused.contains(hash) { landEarly(hash, seq: seq) }
+    }
+
+    /// An early read's reply is in: when its moment has come and the kid has not written since (they
+    /// have been quiet as long as the moment asks), the gate is done waiting; before its moment, it
+    /// waits for it. No moment: the gate's own read takes the reply.
+    func landEarly(_ hash: String, seq: Int) {
+        guard let at = earlyCommits[hash], seq == inkSeq, !penDown, !board.isPenDown, let gate = quietTimer else { return }
+        let wait = at - scheduler.now
+        if wait > 1 {
+            earlyCommitTimer?.cancel()
+            earlyCommitTimer = scheduler.after(wait) { [weak self] in
+                self?.earlyCommitTimer = nil
+                self?.landEarly(hash, seq: seq)
+            }
+            return
+        }
+        earlyCommits[hash] = nil
+        gate.cancel()
+        quietTimer = nil
+        pendingRewrite = false
+        metrics.earlyFlushes += 1
+        flush()
     }
 
     /// The gate's read of `hash`: an early read's reply when there is one (in the cache, still on

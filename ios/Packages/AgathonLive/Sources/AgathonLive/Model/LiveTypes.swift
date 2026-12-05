@@ -49,6 +49,14 @@ public enum LiveTiming {
     public static let cheerMissSettleMs = 3_000.0
     /// no call to the server for this long: the next pen-down warms the road (a free capabilities GET)
     public static let warmAfterMs = 60_000.0
+    /// a flat-priced reader (a live Mathpix session): a line that looks finished is read on a guess
+    /// this long after the pen lifts (its mark still waits for the kid's pause; docs/IPAD-SPEED.md).
+    /// At once: the bench put the hover's tick at 217 ms p50 against 277 ms at 60 ms and 342 ms at
+    /// 150 ms, with the same reads per line (a pen-down in the meantime cancels the guess anyway)
+    public static let prefetchMs = 0.0
+    /// a flat-priced reader: a line still waiting is read this long before its quiet gate runs out,
+    /// so the gate finds the reply in (a direct read takes 115–350 ms)
+    public static let aheadLeadMs = 250.0
     /// a "Graph it" chip shows this long after its line is read
     public static let graphOfferMs = 12_000.0
 }
