@@ -48,9 +48,10 @@ import { recordEvent } from "@/lib/server/events";
 import { recognizeImage, recognizeStrokes } from "@/lib/server/mathpix";
 import { chatJson } from "@/lib/server/openrouter";
 import { resetRateLimits } from "@/lib/server/rate-limit";
-import { POST as recognize } from "@/app/api/live/recognize/route";
+import { GET as capabilities, POST as recognize } from "@/app/api/live/recognize/route";
+import { CapabilitiesResponseSchema } from "@/lib/live/contracts";
 
-const ENV_VARS = ["RECOGNIZE_CROP_READER", "RECOGNIZE_SECOND_OPINION", "BILLING_ENFORCE", "RATE_LIMIT_BACKEND", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "OPENROUTER_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"] as const;
+const ENV_VARS = ["RECOGNIZE_CROP_READER", "RECOGNIZE_SECOND_OPINION", "LIVE_ONDEVICE_READER", "BILLING_ENFORCE", "RATE_LIMIT_BACKEND", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "OPENROUTER_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"] as const;
 const saved: Record<string, string | undefined> = {};
 
 const IMAGE = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==";
@@ -82,6 +83,7 @@ beforeEach(() => {
   vi.mocked(recognizeImage).mockClear();
   delete process.env.RECOGNIZE_CROP_READER;
   delete process.env.RECOGNIZE_SECOND_OPINION;
+  delete process.env.LIVE_ONDEVICE_READER;
   vi.mocked(chatJson).mockReset();
   logger.level = "silent";
 });
@@ -362,5 +364,57 @@ describe("live/recognize: the second opinion", () => {
     expect(body).not.toHaveProperty("agree");
     expect(recognizeImage).toHaveBeenCalledTimes(1);
     expect(chatJson).not.toHaveBeenCalled();
+  });
+});
+
+describe("live/recognize GET: the on-device reader's switch (LIVE_ONDEVICE_READER)", () => {
+  const get = () =>
+    capabilities(new Request("http://localhost/api/live/recognize", { headers: { Authorization: `Bearer ${fake.GOOD_TOKEN}` } }));
+
+  it("unset: off, and the answer still parses as an older app reads it", async () => {
+    const res = await get();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.onDevice).toEqual({ reader: "myscript", mode: "off" });
+    expect(CapabilitiesResponseSchema.parse(body).onDevice?.mode).toBe("off");
+    // an app before the field: the same keys it always read, untouched
+    expect(body).toMatchObject({ recognizer: "mathpix", liveEnabled: true });
+  });
+
+  it.each([
+    ["shadow", "shadow"],
+    ["first", "first"],
+    ["myscript:first", "first"],
+    [" FIRST ", "first"],
+    ["MyScript:Shadow", "shadow"],
+    ["off", "off"],
+    ["on", "off"],
+    ["myscript", "off"],
+    ["", "off"],
+  ])("%j → %s", async (value, mode) => {
+    process.env.LIVE_ONDEVICE_READER = value;
+    resetServerEnvCache();
+    const body = await (await get()).json();
+    expect(body.onDevice).toEqual({ reader: "myscript", mode });
+  });
+
+  it("is free and needs a sign-in, as before (no Mathpix, no model)", async () => {
+    process.env.LIVE_ONDEVICE_READER = "first";
+    resetServerEnvCache();
+    const res = await capabilities(new Request("http://localhost/api/live/recognize"));
+    expect(res.status).toBe(401);
+    await get();
+    expect(recognizeStrokes).not.toHaveBeenCalled();
+    expect(chatJson).not.toHaveBeenCalled();
+  });
+
+  it("the schema keeps the field optional and closed", () => {
+    expect(CapabilitiesResponseSchema.safeParse({ recognizer: "mathpix", liveEnabled: true, models: { check: "a", solve: "b", vision: "c" } }).success).toBe(true);
+    expect(
+      CapabilitiesResponseSchema.safeParse({ recognizer: "mathpix", liveEnabled: true, models: { check: "a", solve: "b", vision: "c" }, onDevice: { reader: "other", mode: "first" } }).success,
+    ).toBe(false);
+    expect(
+      CapabilitiesResponseSchema.safeParse({ recognizer: "mathpix", liveEnabled: true, models: { check: "a", solve: "b", vision: "c" }, onDevice: { reader: "myscript", mode: "always" } }).success,
+    ).toBe(false);
   });
 });

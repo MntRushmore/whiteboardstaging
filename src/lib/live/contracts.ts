@@ -488,10 +488,22 @@ export const RecognizeResponseSchema = z.object({
   agree: z.boolean().optional(),
 });
 export type RecognizeResponse = z.infer<typeof RecognizeResponseSchema>;
+/** The iPad's on-device handwriting reader (docs/ONDEVICE-READER.md): off, shadow (it reads beside Mathpix
+ * and only logs whether they agree) or first (its read is used at once when sure; Mathpix confirms). */
+export const ON_DEVICE_MODES = ["off", "shadow", "first"] as const;
+export type OnDeviceMode = (typeof ON_DEVICE_MODES)[number];
+export const OnDeviceReaderSchema = z.object({
+  reader: z.literal("myscript"),
+  mode: z.enum(ON_DEVICE_MODES),
+});
+export type OnDeviceReader = z.infer<typeof OnDeviceReaderSchema>;
+
 export const CapabilitiesResponseSchema = z.object({
   recognizer: z.enum(["mathpix", "vision"]),
   liveEnabled: z.boolean(),
   models: z.object({ check: z.string(), solve: z.string(), vision: z.string() }),
+  /** The on-device reader's switch (`LIVE_ONDEVICE_READER`; unset: off). Optional: apps before it ignore it. */
+  onDevice: OnDeviceReaderSchema.optional(),
 });
 export type CapabilitiesResponse = z.infer<typeof CapabilitiesResponseSchema>;
 

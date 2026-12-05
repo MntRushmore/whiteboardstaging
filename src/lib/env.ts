@@ -60,6 +60,10 @@ const envSchema = z.object({
   // with Mathpix v3/text beside the strokes read when the board asks (`secondOpinion`), and says
   // whether the two agree. Off by default: one more Mathpix call per line.
   RECOGNIZE_SECOND_OPINION: optionalString,
+  // The iPad's on-device reader (MyScript iink; docs/ONDEVICE-READER.md), told to apps by GET
+  // /api/live/recognize: unset or "off" is off; "shadow" or "first" (also "myscript:shadow",
+  // "myscript:first"). The switch the owner flips once the MyScript contract is signed.
+  LIVE_ONDEVICE_READER: optionalString,
 
   // ElevenLabs: lecture mode's realtime speech-to-text (Scribe) and read aloud's voice
   // (POST /api/live/speak). Unset: the browser's own recognizer and voice.
@@ -212,6 +216,16 @@ export function getCropReader(): CropReader {
  */
 export function getSecondOpinion(): "mathpix-text" | null {
   return getServerEnv().RECOGNIZE_SECOND_OPINION?.trim().toLowerCase() === "mathpix-text" ? "mathpix-text" : null;
+}
+
+/**
+ * `LIVE_ONDEVICE_READER`: the iPad's on-device reader and its mode (docs/ONDEVICE-READER.md). `shadow`
+ * and `first` (optionally prefixed `myscript:`) turn it on; anything else, including unset, is off.
+ */
+export function getOnDeviceReader(): { reader: "myscript"; mode: "off" | "shadow" | "first" } {
+  const raw = getServerEnv().LIVE_ONDEVICE_READER?.trim().toLowerCase() ?? "";
+  const mode = raw.startsWith("myscript:") ? raw.slice("myscript:".length) : raw;
+  return { reader: "myscript", mode: mode === "shadow" || mode === "first" ? mode : "off" };
 }
 
 /**
