@@ -1,10 +1,10 @@
-import { getDirectReader } from "@/lib/env";
 import { DIRECT_READER_OFF, ReaderTokenResponseSchema, type ReaderTokenResponse } from "@/lib/live/contracts";
 import { accountRequiredResponse, requireUser } from "@/lib/server/auth";
 import { enforceInk, runCharged } from "@/lib/server/billing";
 import { liveLogger, withRequestId } from "@/lib/server/live-route";
 import { MATHPIX_STROKES_URL, mintStrokesSession, STROKES_SESSION_SAFETY_MS, strokesReadOptions } from "@/lib/server/mathpix";
 import { UpstreamError } from "@/lib/server/openrouter";
+import { directReaderFor } from "@/lib/server/directReader";
 import { checkRateLimitDistributed, rateLimitedResponse } from "@/lib/server/rate-limit";
 import { errorResponse } from "@/lib/server/request";
 
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     }
   }
 
-  if (!getDirectReader()) return withRequestId(off(), requestId);
+  if (!(await directReaderFor(user.id))) return withRequestId(off(), requestId);
 
   const billing = await enforceInk({ token, route: "live/reader", requestId, model: "mathpix" }, log);
   if ("response" in billing) return withRequestId(billing.response, requestId);

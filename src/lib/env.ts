@@ -234,8 +234,18 @@ export function getSecondOpinion(): "mathpix-text" | null {
  * /api/live/recognize as before.
  */
 export function getDirectReader(): "mathpix-session" | null {
-  if (getServerEnv().LIVE_DIRECT_READER?.trim().toLowerCase() !== "mathpix-session") return null;
-  return hasMathpix() ? "mathpix-session" : null;
+  return getDirectReaderAudience() === "everyone" ? "mathpix-session" : null;
+}
+
+/**
+ * Who `LIVE_DIRECT_READER` turns direct reads on for: `mathpix-session` everyone, `admins` only the
+ * accounts in `public.admins` (the owner tries it on his iPad before kids get it), anything else
+ * (unset too) no one. Null without Mathpix configured.
+ */
+export function getDirectReaderAudience(): "everyone" | "admins" | null {
+  if (!hasMathpix()) return null;
+  const raw = getServerEnv().LIVE_DIRECT_READER?.trim().toLowerCase();
+  return raw === "mathpix-session" ? "everyone" : raw === "admins" ? "admins" : null;
 }
 
 /**

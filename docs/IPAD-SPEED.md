@@ -172,6 +172,7 @@ here), to go in before the flag is turned on:
 | switch | where | default |
 |---|---|---|
 | `LIVE_DIRECT_READER=mathpix-session` | server env (Vercel) | **unset = off**. The app reads through the route, exactly as 1.0 |
+| `LIVE_DIRECT_READER=admins` | server env (Vercel) | only accounts in `public.admins` read directly (the owner tries it first, 2026-12-05); everyone else as 1.0 |
 | `LiveLoop.prefetchesWhenFlat` | app | true (only acts while a session is live) |
 | `LiveTiming.prefetchMs` / `aheadLeadMs` | app | 0 ms / 250 ms |
 

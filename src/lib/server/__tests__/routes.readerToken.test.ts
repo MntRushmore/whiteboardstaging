@@ -16,6 +16,7 @@ const fake = vi.hoisted(() => ({
   USER_ID: "11111111-2222-4333-8444-555555555555",
   calls: [] as Array<{ fn: string; args?: Record<string, unknown>; key?: string }>,
   replies: {} as Record<string, (args?: Record<string, unknown>) => RpcReply>,
+  admin: false as boolean | null,
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -38,6 +39,10 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 vi.mock("@/lib/server/events", () => ({ recordEvent: vi.fn() }));
+vi.mock("@/lib/server/admin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server/admin")>()),
+  adminStatus: vi.fn(async () => fake.admin),
+}));
 
 import { resetServerEnvCache } from "@/lib/env";
 import { CapabilitiesResponseSchema, DIRECT_READER_OFF, ReaderTokenResponseSchema } from "@/lib/live/contracts";
@@ -95,6 +100,7 @@ beforeEach(() => {
   resetRateLimits();
   resetRateLimitFallbackWarning();
   fake.calls.length = 0;
+  fake.admin = false;
   for (const k of Object.keys(fake.replies)) delete fake.replies[k];
   fake.replies.rate_limit_hit = () => ({ data: { allowed: true, remaining: 5, retry_after_ms: 0, backend: "db" } });
   fake.replies.consume_credits = () => ({ data: { ok: true, remaining: 100, reason: null } });
@@ -235,5 +241,35 @@ describe("GET /api/live/recognize: directReader", () => {
     const off = CapabilitiesResponseSchema.parse(await (await capabilities(request(fake.GOOD_TOKEN, "GET", "/api/live/recognize"))).json());
     expect(off.directReader).toBeUndefined();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("LIVE_DIRECT_READER=admins: only accounts in public.admins", () => {
+  beforeEach(() => {
+    process.env.LIVE_DIRECT_READER = "admins";
+    resetServerEnvCache();
+  });
+
+  it("a kid or parent account gets 503 direct_reader_off, nothing charged, no directReader in capabilities", async () => {
+    for (const admin of [false, null]) {
+      fake.admin = admin;
+      const res = await mint(request());
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as { error: string }).error).toBe(DIRECT_READER_OFF);
+      const caps = CapabilitiesResponseSchema.parse(await (await capabilities(request(fake.GOOD_TOKEN, "GET", "/api/live/recognize"))).json());
+      expect(caps.directReader).toBeUndefined();
+    }
+    expect(callsTo("consume_credits")).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("an admin gets the token (charged 5) and directReader in capabilities", async () => {
+    fake.admin = true;
+    upstream(200, { app_token: "token_abc", strokes_session_id: "session_xyz", app_token_expires_at: Date.now() + 300_000 });
+    const res = await mint(request());
+    expect(res.status).toBe(200);
+    expect(callsTo("consume_credits").length).toBe(1);
+    const caps = CapabilitiesResponseSchema.parse(await (await capabilities(request(fake.GOOD_TOKEN, "GET", "/api/live/recognize"))).json());
+    expect(caps.directReader).toBe("mathpix-session");
   });
 });
