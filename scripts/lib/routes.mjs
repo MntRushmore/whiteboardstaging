@@ -771,6 +771,16 @@ export const API_ROUTES = Object.freeze([
     status: "active",
   },
   {
+    path: "/api/live/ondevice-license",
+    file: "src/app/api/live/ondevice-license/route.ts",
+    methods: ["GET"],
+    auth: "user",
+    limit: "liveOnDeviceLicense",
+    body: "zod",
+    purpose: "Live Math: the iPad's on-device reader licence (MYSCRIPT_CERTIFICATE_B64), when LIVE_ONDEVICE_READER is not off or the caller is an admin; ?have= the version kept: unchanged",
+    status: "active",
+  },
+  {
     path: "/api/live/title",
     file: "src/app/api/live/title/route.ts",
     methods: ["POST"],

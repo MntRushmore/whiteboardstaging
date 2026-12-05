@@ -70,6 +70,8 @@ export const LIMITS = {
   satTutor: { limit: 30, windowMs: MINUTE },
   // Live Math routes (budgets are defined once, in the shared contracts).
   liveRecognize: LIVE_RATE_LIMITS.liveRecognize,
+  // The on-device reader's licence (GET /api/live/ondevice-license): once per app launch, a retry or two.
+  liveOnDeviceLicense: { limit: 10, windowMs: MINUTE },
   liveCheck: LIVE_RATE_LIMITS.liveCheck,
   liveSolve: LIVE_RATE_LIMITS.liveSolve,
   liveSetup: LIVE_RATE_LIMITS.liveSetup,

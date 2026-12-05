@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { LIVE_MODELS } from "@/lib/live/contracts";
 
@@ -64,6 +65,9 @@ const envSchema = z.object({
   // /api/live/recognize: unset or "off" is off; "shadow" or "first" (also "myscript:shadow",
   // "myscript:first"). The switch the owner flips once the MyScript contract is signed.
   LIVE_ONDEVICE_READER: optionalString,
+  // The on-device reader's licence (MyScript's certificate bytes, base64), handed to signed-in iPads by
+  // GET /api/live/ondevice-license (never compiled into the app). Unset: the reader cannot run anywhere.
+  MYSCRIPT_CERTIFICATE_B64: optionalString,
 
   // ElevenLabs: lecture mode's realtime speech-to-text (Scribe) and read aloud's voice
   // (POST /api/live/speak). Unset: the browser's own recognizer and voice.
@@ -226,6 +230,18 @@ export function getOnDeviceReader(): { reader: "myscript"; mode: "off" | "shadow
   const raw = getServerEnv().LIVE_ONDEVICE_READER?.trim().toLowerCase() ?? "";
   const mode = raw.startsWith("myscript:") ? raw.slice("myscript:".length) : raw;
   return { reader: "myscript", mode: mode === "shadow" || mode === "first" ? mode : "off" };
+}
+
+/**
+ * `MYSCRIPT_CERTIFICATE_B64`: the on-device reader's licence as bytes, with a short version (the first
+ * 16 hex of its SHA-256) the iPad keeps beside it to know when it changed. Null when unset or not base64.
+ */
+export function getOnDeviceCertificate(): { bytes: Buffer; version: string } | null {
+  const raw = getServerEnv().MYSCRIPT_CERTIFICATE_B64?.replace(/\s+/g, "") ?? "";
+  if (!raw || !/^[A-Za-z0-9+/]+={0,2}$/.test(raw)) return null;
+  const bytes = Buffer.from(raw, "base64");
+  if (bytes.length === 0) return null;
+  return { bytes, version: createHash("sha256").update(bytes).digest("hex").slice(0, 16) };
 }
 
 /**

@@ -4,6 +4,7 @@ import { enforceInk } from "@/lib/server/billing";
 import { streamWithFallback } from "@/lib/server/openrouter";
 import { jsonlToEvents, sseResponse, type SseEmit } from "@/lib/server/sse";
 import { buildCheckMessages } from "@/lib/server/prompts/check";
+import { logOnDeviceReads } from "@/lib/server/ondevice";
 import { livePreamble, runChargedStream, sseErrorPayload, withRequestId } from "@/lib/server/live-route";
 import { filterAnnotation } from "@/lib/server/live-rules";
 import { satPromptBlock, withSatContext } from "@/lib/server/sat/context";
@@ -45,6 +46,8 @@ export async function POST(req: Request) {
   const ctx = await livePreamble(req, "check", "liveCheck", CheckRequestSchema);
   if ("response" in ctx) return ctx.response;
   const { requestId, token, user, log, data, startedAt } = ctx;
+  // the iPad's on-device reads since its last check: the server's only sight of them (never prompted)
+  if (data.reads?.length) logOnDeviceReads(log, data.reads);
 
   const models = getLiveModels();
 
