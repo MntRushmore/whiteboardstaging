@@ -16,7 +16,7 @@ extension LiveLoop {
         if st.latex.isEmpty || st.confidence < LiveLimits.minConfidence { return .unread }
         if let second = pages.second[st.id], second.read == st.latex, !second.agree { return .asking }
         // Mathpix's own doubt (a read restored from the board, or the second reader's, is trusted as it was)
-        if st.provider == .mathpix && st.confidence < PageTiming.askBelowConfidence { return .asking }
+        if st.provider.isRecognizer && st.confidence < PageTiming.askBelowConfidence { return .asking }
         if ReadingContext.asks(st.latex, letters: problemLetters(for: st)) { return .asking }
         return .read
     }

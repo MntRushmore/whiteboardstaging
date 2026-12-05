@@ -34,6 +34,8 @@ public final class OnDeviceServices: LiveServices, @unchecked Sendable {
     private var _serverMode: OnDeviceMode = .off
     private var _override: OnDeviceMode?
     private var _stats = OnDeviceStats()
+    /// on-device reads not yet told to the server (they ride on the next check)
+    private var _pending: [(report: OnDeviceReadReport, strokeIds: [String])] = []
     /// In `first`, a sure read is also sent to Mathpix in the background, only to count agreement (it
     /// costs a read and ink, and never changes the mark). Off by default.
     public var confirmSure = false
@@ -103,6 +105,8 @@ public final class OnDeviceServices: LiveServices, @unchecked Sendable {
     public func capabilities() async throws -> LiveCapabilities {
         let caps = try await upstream.capabilities()
         serverMode = OnDeviceMode(lenient: caps.onDevice?.reader == "myscript" ? caps.onDevice?.mode : nil)
+        // about to be wanted: the licence and the assets are fetched now, before the first stroke
+        if mode != .off { reader?.prepare() }
         return caps
     }
 
@@ -119,12 +123,16 @@ public final class OnDeviceServices: LiveServices, @unchecked Sendable {
             async let server = upstream.recognize(request)
             let local = await localRead(request)
             let res = try await server
-            await compare(local, with: res.latex, shadow: true)
+            let agree = await compare(local, with: res.latex, shadow: true)
+            if let local, !local.latex.isEmpty {
+                report(request.lineId, local, sure: await OnDeviceAgreement.sure(local, brain: brain), agreed: agree)
+            }
             return res
         case .first:
             let local = await localRead(request)
             if let local, await OnDeviceAgreement.sure(local, brain: brain) {
                 note { $0.used += 1 }
+                report(request.lineId, local, sure: true, agreed: nil)
                 if confirmSure {
                     let upstream = self.upstream
                     Task { [weak self] in
@@ -141,6 +149,7 @@ public final class OnDeviceServices: LiveServices, @unchecked Sendable {
                     let agree = await compare(local, with: res.latex, shadow: false)
                     res.second = RecognizeResponse.SecondRead(latex: local.latex, confidence: local.confidence)
                     res.agree = agree
+                    report(request.lineId, local, sure: false, agreed: agree)
                 }
                 return res
             } catch {
@@ -149,6 +158,7 @@ public final class OnDeviceServices: LiveServices, @unchecked Sendable {
                 guard let local, !local.latex.isEmpty, !Task.isCancelled, !(error is CancellationError),
                       LiveFailure.from(error) != .other("cancelled"), LiveFailure.from(error) != .offline else { throw error }
                 note { $0.unsureKept += 1 }
+                report(request.lineId, local, sure: false, agreed: nil)
                 return RecognizeResponse(latex: local.latex, text: "", kind: "math", confidence: Self.unsureConfidence, provider: "myscript", ms: local.ms)
             }
         }
@@ -193,7 +203,45 @@ public final class OnDeviceServices: LiveServices, @unchecked Sendable {
 
     public func reread(_ request: RereadRequest) async throws -> RereadResponse { try await upstream.reread(request) }
     public func setup(_ request: SetupRequest) async throws -> SetupResponse { try await upstream.setup(request) }
-    public func check(_ request: CheckRequest) -> LiveEventStream { upstream.check(request) }
+    /// The check carries the on-device reads since the last one: the server's only sight of the lines
+    /// that never came to the recognizer (logged there, never prompted).
+    public func check(_ request: CheckRequest) -> LiveEventStream {
+        let pending = lock.withLock {
+            defer { _pending.removeAll() }
+            return _pending
+        }
+        guard !pending.isEmpty else { return upstream.check(request) }
+        // a read made early was asked for under the early read's id: named by the board line its strokes
+        // became, as the check names its lines (the loop asks from the main actor)
+        let lines: [(id: String, strokes: Set<String>)] = Thread.isMainThread
+            ? MainActor.assumeIsolated { (loop?.lines.values).map { $0.map { ($0.id, Set($0.ink.strokeIds)) } } ?? [] }
+            : []
+        var reads: [OnDeviceReadReport] = []
+        for p in pending {
+            var r = p.report
+            let ids = Set(p.strokeIds)
+            if let best = lines.max(by: { $0.strokes.intersection(ids).count < $1.strokes.intersection(ids).count }),
+               !best.strokes.isDisjoint(with: ids) { r.lineId = best.id }
+            // one line read twice (early, then whole): its last read
+            reads.removeAll { $0.lineId == r.lineId }
+            reads.append(r)
+        }
+        var request = request
+        request.reads = reads
+        return upstream.check(request)
+    }
+
+    /// The reads waiting for the next check.
+    var pendingReports: [OnDeviceReadReport] { lock.withLock { _pending.map(\.report) } }
+
+    func report(_ lineId: String, _ read: OnDeviceRead, sure: Bool, agreed: Bool?) {
+        let r = OnDeviceReadReport(lineId: String(lineId.prefix(64)), reader: "myscript", ms: min(max(read.ms, 0), 60_000), sure: sure, agreed: agreed)
+        lock.withLock {
+            _pending.removeAll { $0.report.lineId == r.lineId }
+            _pending.append((r, read.strokeIds))
+            if _pending.count > OnDeviceTiming.maxReports { _pending.removeFirst(_pending.count - OnDeviceTiming.maxReports) }
+        }
+    }
     public func solve(_ request: SolveRequest) -> LiveEventStream { upstream.solve(request) }
 }
 
@@ -229,4 +277,6 @@ public enum OnDeviceTiming {
     public static let payloadMmPerUnit = 12.0 / 180
     /// line recognizers kept at once (the oldest is released past it)
     public static let maxLines = 4
+    /// on-device reads kept for the next check (the server takes 60)
+    public static let maxReports = 60
 }

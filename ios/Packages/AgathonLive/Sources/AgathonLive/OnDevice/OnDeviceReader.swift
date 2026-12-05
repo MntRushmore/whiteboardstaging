@@ -3,8 +3,10 @@ import Foundation
 // The iPad's own handwriting reader (docs/ONDEVICE-READER.md): a maths recognizer that runs on the
 // device (MyScript iink, in the AgathonMyScript package) and reads a line WHILE the kid writes it, so
 // its LaTeX is there when the pen lifts. AgathonLive only knows this protocol: the SDK never comes in
-// here or into its tests (a fake implements it there). The app registers the real one at launch, when
-// the licence and the recognition assets are inside it (`OnDeviceReaders.shared`).
+// here or into its tests (a fake implements it there). The app registers the real one at launch
+// (`OnDeviceReaders.shared`) as a `PreparedOnDeviceReader`: nothing of it exists until a board's mode
+// asks for it, then its licence comes from the server (`OnDeviceLicensing`) and its recognition assets
+// download (On-Demand Resources), while Mathpix reads as before.
 
 /// One stroke for an on-device reader: its points, in a unit the reader is told the size of (page
 /// units, or a recognizer payload's), each with its time.
@@ -53,6 +55,13 @@ public protocol OnDeviceMathReader: AnyObject, Sendable {
     func beginLine(mmPerUnit: Double) -> (any OnDeviceLine)?
     /// A whole line at once (a line the loop did not see being written, or ink grouped another way).
     func read(_ strokes: [OnDeviceStroke], mmPerUnit: Double) async -> OnDeviceRead?
+    /// The reader is about to be wanted (a board's mode is not off): get ready in the background. Returns
+    /// at once. Most readers are always ready.
+    func prepare()
+}
+
+public extension OnDeviceMathReader {
+    func prepare() {}
 }
 
 /// One line's recognizer. Strokes go in as they land; the read is the recognizer's after all of them.

@@ -129,6 +129,17 @@ public struct CheckRequest: Encodable, Sendable, Equatable {
     public var lines: [CheckLine]
     public var focusLineId: String?
     public var userAsked: Bool
+    /// the on-device reads since the last check (docs/ONDEVICE-READER.md): logged by the server, never prompted
+    public var reads: [OnDeviceReadReport]? = nil
+}
+
+/// One line the on-device reader read (`CheckRequest.reads`).
+public struct OnDeviceReadReport: Codable, Sendable, Equatable {
+    public var lineId: String
+    public var reader: String
+    public var ms: Double
+    public var sure: Bool
+    public var agreed: Bool?
 }
 
 /// POST /api/live/solve (SSE)

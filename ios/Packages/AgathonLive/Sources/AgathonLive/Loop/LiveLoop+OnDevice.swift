@@ -29,7 +29,7 @@ extension LiveLoop {
     /// for an admin's boards (Account → On-device reader (test)).
     public func setOnDeviceOverride(_ mode: OnDeviceMode?) {
         onDevice?.override = mode
-        if onDeviceMode == .off { dropOnDevice() }
+        if onDeviceMode == .off { dropOnDevice() } else { onDevice?.reader?.prepare() }
     }
 
     /// The loop is made: its wrapper reads for it.

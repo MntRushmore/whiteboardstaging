@@ -216,6 +216,169 @@ struct OnDeviceTests {
         #expect(h.services.recognizeRequests.count == 2, "the reader read nothing, so Mathpix read both lines")
     }
 
+    // MARK: - what the server still sees
+
+    @Test func theReadsRideOnTheNextCheckAndTheLinesSayWhoReadThem() async throws {
+        let h = Harness(mode: .feedback)
+        let problem = KidHands.strokes("2x + 3 = 11", at: Vec2(200, 120), scale: 1.4)
+        let step = KidHands.strokes("2x = 8", at: Vec2(200, 220), scale: 1.4)
+        let slip = KidHands.strokes("x = 5", at: Vec2(200, 320), scale: 1.4)
+        let r = reader([problem.count: "2x + 3 = 11", step.count: "2x = 8", slip.count: "x = 5"])
+        use(h, r, .first)
+        await h.start()
+        for ink in [problem, step, slip] {
+            h.board.kidWrites(ink)
+            await h.pass(700)
+        }
+        #expect(h.services.recognizeRequests.isEmpty)
+        let lines = h.loop.lines.values
+        #expect(lines.count == 3 && lines.allSatisfy { $0.provider == .myscript }, "the line's record says MyScript read it")
+        let slipId = try #require(lines.first { $0.latex == "x = 5" }?.id)
+        h.loop.helpMe()
+        await h.pass(100)
+        let req = try #require(h.services.checkRequests.first)
+        let reads = try #require(req.reads)
+        #expect(Set(reads.map(\.lineId)) == Set(lines.map(\.id)))
+        #expect(reads.allSatisfy { $0.reader == "myscript" && $0.sure && $0.agreed == nil })
+        #expect(reads.contains { $0.lineId == slipId })
+        #expect(h.loop.onDevice?.pendingReports.isEmpty == true, "told once")
+        let body = String(decoding: try JSONEncoder().encode(req), as: UTF8.self)
+        #expect(body.contains("\"reads\""), "on the wire as the server reads it")
+        var plain = req
+        plain.reads = nil
+        #expect(!String(decoding: try JSONEncoder().encode(plain), as: UTF8.self).contains("reads"), "and absent when there are none")
+    }
+
+    @Test func shadowReportsWhetherTheyAgreedAndWhetherItWouldHaveBeenUsed() async throws {
+        let h = Harness()
+        let w = Work()
+        let r = reader([w.problem.count: "2x+3=11", w.step.count: "2x = 6"])
+        use(h, r, .shadow)
+        await h.start()
+        await h.write("2x + 3 = 11", at: Vec2(200, 120))
+        await h.pass(700)
+        await h.write("2x = 8", at: Vec2(200, 220))
+        await h.pass(700)
+        let reports = try #require(h.loop.onDevice?.pendingReports)
+        #expect(reports.count == 2)
+        let agreed: [Bool?] = reports.map { $0.agreed }
+        let allSure = reports.allSatisfy { $0.sure }
+        #expect(agreed == [true, false])
+        #expect(allSure)
+        #expect(h.loop.lines.values.allSatisfy { $0.provider == .mathpix }, "Mathpix read them")
+    }
+
+    // MARK: - made when first wanted
+
+    @Test func thePreparedReaderReadsNothingUntilItIsMadeThenReads() async throws {
+        let made = Counter()
+        let fake = reader([3: "x = 4"])
+        let prepared = PreparedOnDeviceReader(name: "myscript") {
+            made.tick()
+            try await Task.sleep(for: .milliseconds(30))
+            return fake
+        }
+        #expect(prepared.state == .idle && made.value == 0, "nothing until wanted")
+        #expect(prepared.beginLine(mmPerUnit: 0.2) == nil, "wanted: not ready yet, Mathpix reads")
+        #expect(prepared.beginLine(mmPerUnit: 0.2) == nil)
+        #expect(prepared.state == .preparing)
+        #expect(await prepared.ready())
+        #expect(made.value == 1, "made once")
+        let line = try #require(prepared.beginLine(mmPerUnit: 0.2))
+        for k in 0..<3 { line.add(OnDeviceStroke(id: "s\(k)", x: [0, 1], y: [0, 1])) }
+        #expect(await line.read()?.latex == "x = 4")
+    }
+
+    @Test func aFailedPreparationIsRetriedLaterNeverInALoop() async throws {
+        let made = Counter()
+        let clock = Clock()
+        let prepared = PreparedOnDeviceReader(name: "myscript", retryAfter: 300, now: { clock.now }) {
+            made.tick()
+            throw OnDeviceLicensing.Refusal.notOffered
+        }
+        prepared.prepare()
+        #expect(await prepared.ready() == false)
+        guard case .failed = prepared.state else { Issue.record("\(prepared.state)"); return }
+        prepared.prepare()
+        _ = prepared.beginLine(mmPerUnit: 0.2)
+        #expect(await prepared.ready() == false)
+        #expect(made.value == 1, "not again within five minutes")
+        clock.now = clock.now.addingTimeInterval(301)
+        prepared.prepare()
+        _ = await prepared.ready()
+        #expect(made.value == 2)
+    }
+
+    @Test func theServerSayingTheModeIsOnGetsTheReaderReadyBeforeTheFirstStroke() async throws {
+        let h = Harness()
+        let made = Counter()
+        let prepared = PreparedOnDeviceReader(name: "myscript") {
+            made.tick()
+            return FakeOnDeviceReader()
+        }
+        h.loop.onDevice?.reader = prepared
+        h.services.capabilitiesOnDevice = LiveCapabilities.OnDeviceCapability(reader: "myscript", mode: "shadow")
+        await h.start()
+        _ = await prepared.ready()
+        #expect(made.value == 1 && prepared.state == .ready)
+    }
+
+    // MARK: - the licence
+
+    @Test func theLicenceIsTheServersKeptAndRefreshedWhenItChanges() async throws {
+        let store = MemoryStore()
+        let a = Data([1, 2, 3]), b = Data([4, 5, 6])
+        let first = try await OnDeviceLicensing.current(store: store) { have in
+            #expect(have == nil)
+            return OnDeviceLicenseResponse(mode: "first", version: "aaaaaaaaaaaaaaaa", certificate: a.base64EncodedString())
+        }
+        #expect(first.certificate == a && store.load() == first, "kept")
+        let same = try await OnDeviceLicensing.current(store: store) { have in
+            #expect(have == "aaaaaaaaaaaaaaaa", "asks with the version kept")
+            return OnDeviceLicenseResponse(mode: "first", version: "aaaaaaaaaaaaaaaa", unchanged: true)
+        }
+        #expect(same == first && store.saves == 1)
+        let changed = try await OnDeviceLicensing.current(store: store) { _ in
+            OnDeviceLicenseResponse(mode: "first", version: "bbbbbbbbbbbbbbbb", certificate: b.base64EncodedString())
+        }
+        #expect(changed.certificate == b && store.load()?.version == "bbbbbbbbbbbbbbbb", "the new licence replaces it")
+        let offline = try await OnDeviceLicensing.current(store: store) { _ in throw APIError.network(.notConnectedToInternet) }
+        #expect(offline == changed, "offline: the one kept")
+        await #expect(throws: OnDeviceLicensing.Refusal.notOffered) {
+            try await OnDeviceLicensing.current(store: store) { _ in
+                throw APIError.http(HTTPFailure(status: 404, code: "not_found", message: "Not found.", retryAfterMs: nil, requestId: nil))
+            }
+        }
+        await #expect(throws: (any Error).self, "nothing kept, offline: nothing to run with") {
+            try await OnDeviceLicensing.current(store: MemoryStore()) { _ in throw APIError.network(.notConnectedToInternet) }
+        }
+    }
+
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var n = 0
+        var value: Int { lock.withLock { n } }
+        func tick() { lock.withLock { n += 1 } }
+    }
+
+    final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var t = Date(timeIntervalSince1970: 1_000_000)
+        var now: Date {
+            get { lock.withLock { t } }
+            set { lock.withLock { t = newValue } }
+        }
+    }
+
+    final class MemoryStore: OnDeviceLicenceStore, @unchecked Sendable {
+        private let lock = NSLock()
+        private var kept: OnDeviceLicence?
+        private var n = 0
+        var saves: Int { lock.withLock { n } }
+        func load() -> OnDeviceLicence? { lock.withLock { kept } }
+        func save(_ licence: OnDeviceLicence) { lock.withLock { kept = licence; n += 1 } }
+    }
+
     // MARK: - agreement
 
     @Test func agreementIsTheSameMathsNotTheSameString() async throws {
