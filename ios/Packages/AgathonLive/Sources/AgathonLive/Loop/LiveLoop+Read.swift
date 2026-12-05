@@ -475,7 +475,8 @@ extension LiveLoop {
             let ink = board.store.kidStrokes(on: board.currentScreenID).filter { ids.contains($0.id) }
             // a division bar and the number under it: "divide both sides" (`\div 3`; the web's `barDivisionLatex`)
             let bar = before.ink.strokeIds.contains(where: barStrokeIds.contains)
-            read = (try? await brain.youngRead(raw, problem: head(for: before.column)?.lines ?? [], strokes: ink, bar: bar)) ?? raw
+            let above = columnLines(before.column).filter { $0.id != id && !$0.latex.isEmpty && $0.row < before.row }.map(\.latex)
+            read = (try? await brain.youngRead(raw, problem: head(for: before.column)?.lines ?? [], above: above, strokes: ink, bar: bar)) ?? raw
             // what a messy read may have been, as the ink shows it (`readAsInkShows`)
             if let v = await readAsInkShows(before, read, ink) { read = v }
             if reread == nil, let built = await stackFromRows(before, read, ink) {

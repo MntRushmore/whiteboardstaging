@@ -53,6 +53,33 @@ export interface YoungReadContext {
    * (`misreadVariants`): a nonsense read never becomes a wrong answer, so never a ring.
    */
   rightAnswer?: (latex: string) => boolean;
+  /**
+   * A mixed number is in play (`mixedNumberInPlay`): the problem shows one, its answer is naturally
+   * written as one, or her lines above use them. Only then is a fraction whose top runs on (`43/4`)
+   * taken as a mixed number squashed (`4\frac{3}{4}`): elsewhere it may be a wrong improper fraction
+   * (her whole and top run together), and a tick on wrong work is worse than a "?".
+   */
+  mixed?: boolean;
+}
+
+/** a mixed number as written: a whole, then a fraction (`2\frac{1}{3}`, `2 1/3`) */
+const MIXED_NUMBER_RE = /(?<![\d.])\d+\s*\\[dt]?frac\s*\{|(?<![\d./])\d+\s+\d+\s*\/\s*\d+/;
+
+/**
+ * Is a mixed number in play for a line (`YoungReadContext.mixed`)? The problem shows one; or it is
+ * naturally answered by one (a lone improper fraction to write another way, `\frac{19}{4}`, or a whole
+ * number divided by a whole number that does not go, `19 \div 4`); or her lines above use one.
+ */
+export function mixedNumberInPlay(problem: readonly string[], above: readonly string[] = []): boolean {
+  if ([...problem, ...above].some((l) => MIXED_NUMBER_RE.test(l))) return true;
+  if (problem.length !== 1) return false;
+  const p = problem[0].replace(/^\s*=\s*|\s*=\s*$/g, "").trim();
+  const lone = /^\\[dt]?frac\s*\{\s*(\d+)\s*\}\s*\{\s*(\d+)\s*\}$|^(\d+)\s*\/\s*(\d+)$/.exec(p);
+  const divided = /^(\d+)\s*(?:\\div|÷)\s*(\d+)$/.exec(p);
+  const m = lone ?? divided;
+  if (!m) return false;
+  const [top, bottom] = lone ? [Number(lone[1] ?? lone[3]), Number(lone[2] ?? lone[4])] : [Number(divided![1]), Number(divided![2])];
+  return bottom > 0 && top > bottom && top % bottom !== 0;
 }
 
 const commands = (names: readonly string[]) => names.map((n) => `\\\\${n}(?![a-zA-Z])`).join("|");
@@ -303,7 +330,7 @@ const THOUSANDS_RE = /^\d{1,3}(?:,\d{3})+$/;
  *  - a fraction misread (`fractionMisreads`: a mixed number's whole run into it, its bar a rule).
  * Plain numbers only (`ANSWER_NUMBER`); empty when nothing applies.
  */
-export function misreadVariants(read: string): string[] {
+export function misreadVariants(read: string, mixed = false): string[] {
   const out = new Set<string>();
   const lead = /^\s*=\s*/.exec(read)?.[0] ?? "";
   const body = read.slice(lead.length).trim();
@@ -328,7 +355,7 @@ export function misreadVariants(read: string): string[] {
   // dots after it (`10 . \cdot`): a jaggy mouse's tap or two after her answer — the number alone
   const dots = /^(-?\s*\d+(?:\.\d+)?)\s*(?:(?:\.|\\c?dots?|\\ldots)\s*){1,3}$/.exec(body);
   if (dots) out.add(lead + dots[1].trim());
-  for (const v of fractionMisreads(body)) out.add(lead + v);
+  for (const v of fractionMisreads(body, mixed)) out.add(lead + v);
   return [...out].filter((v) => v !== read && ANSWER_NUMBER.test(v.slice(lead.length)));
 }
 
@@ -336,20 +363,16 @@ export function misreadVariants(read: string): string[] {
  * What a misread of a young student's fraction may have been (only ever taken when it is right, as
  * every `misreadVariants`):
  *  - a mixed number with its whole run into the fraction (`35/6`, `\frac{35}{6}` for `3\frac{5}{6}`):
- *    the gap between the whole and the fraction is lost — each split of the top's digits;
+ *    the gap between the whole and the fraction is lost — each split of the top's digits. Only where a
+ *    mixed number is in play (`mixed`, `mixedNumberInPlay`);
  *  - a mixed number with a slash (`3 5/6`), which the engine reads as a product;
  *  - a stacked fraction read as two rows with its bar a rule or a minus between them
  *    (`\begin{array}{c} 5 \\ \hline 6 \end{array}`);
  *  - a letter a digit looks like in its top or bottom (`\frac{S}{6}`).
  */
-function fractionMisreads(body: string): string[] {
+function fractionMisreads(body: string, mixed: boolean): string[] {
   const out: string[] = [];
-  const parts = /^(?:\\[dt]?frac\s*\{\s*(\d{2,4})\s*\}\s*\{\s*(\d+)\s*\}|(\d{2,4})\s*\/\s*(\d+))$/.exec(body);
-  if (parts) {
-    const top = parts[1] ?? parts[3];
-    const bottom = parts[2] ?? parts[4];
-    for (let k = 1; k < top.length; k++) if (top[k] !== "0") out.push(`${top.slice(0, k)}\\frac{${top.slice(k)}}{${bottom}}`);
-  }
+  if (mixed) out.push(...squashedMixedReads(body));
   const slashed = /^(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(body);
   if (slashed) out.push(`${slashed[1]}\\frac{${slashed[2]}}{${slashed[3]}}`);
   const stacked = /^\\begin\s*\{array\}\s*(?:\{[^{}]*\})?\s*(\d+)\s*\\\\\s*(?:\\hline|-\s*\\\\)\s*(\d+)\s*\\end\s*\{array\}$/.exec(body);
@@ -360,6 +383,22 @@ function fractionMisreads(body: string): string[] {
     const [t, b] = [digits(lettered[1]), digits(lettered[2])];
     if (t && b) out.push(`\\frac{${t}}{${b}}`);
   }
+  return out;
+}
+
+/**
+ * The mixed numbers a fraction whose top runs on may be, squashed (`52/3`, `\frac{52}{3}` for
+ * `5\frac{2}{3}`): each split of the top's digits. Taken for a right answer only where a mixed number
+ * is in play (`mixedNumberInPlay`); elsewhere one that is right marks the read as likely misread, to
+ * be asked about (`looksMisread`): never a tick, never a ring.
+ */
+export function squashedMixedReads(body: string): string[] {
+  const parts = /^(?:\\[dt]?frac\s*\{\s*(\d{2,4})\s*\}\s*\{\s*(\d+)\s*\}|(\d{2,4})\s*\/\s*(\d+))$/.exec(body.trim());
+  if (!parts) return [];
+  const top = parts[1] ?? parts[3];
+  const bottom = parts[2] ?? parts[4];
+  const out: string[] = [];
+  for (let k = 1; k < top.length; k++) if (top[k] !== "0") out.push(`${top.slice(0, k)}\\frac{${top.slice(k)}}{${bottom}}`);
   return out;
 }
 
@@ -586,7 +625,7 @@ export function readYoungHand(latex: string, ctx: YoungReadContext): string {
   s = tidy(s);
   // a nonsense read of her answer that can only have been the right number (`misreadVariants`)
   if (ctx.arithmetic && ctx.rightAnswer && !ctx.rightAnswer(s)) {
-    const meant = misreadVariants(s).find((v) => ctx.rightAnswer?.(v));
+    const meant = misreadVariants(s, ctx.mixed === true).find((v) => ctx.rightAnswer?.(v));
     if (meant) return meant;
   }
   return s === tidy(latex) ? latex : s;

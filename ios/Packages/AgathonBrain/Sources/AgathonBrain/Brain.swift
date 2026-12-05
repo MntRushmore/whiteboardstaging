@@ -179,8 +179,9 @@ public actor Brain {
     /// starts with are the ink's (`-54` from a wobbly `=` is `= 54`) and a tick drawn after it is dropped.
     /// `bar`: one of the line's strokes is a division bar (`clusterStrokes`' `bars`): a number under it
     /// is "divide both sides" (`barDivisionLatex`: `3` → `\div 3`).
-    public func youngRead(_ latex: String, problem: [String], strokes: [BrainStroke], bar: Bool = false) throws -> String {
-        let r: YoungRead = try call("youngRead", YoungReadArgs(latex: latex, problem: problem, strokes: strokes, bar: bar ? true : nil))
+    /// `above`: her lines above it in the column (mixed numbers there put a squashed one in play).
+    public func youngRead(_ latex: String, problem: [String], above: [String] = [], strokes: [BrainStroke], bar: Bool = false) throws -> String {
+        let r: YoungRead = try call("youngRead", YoungReadArgs(latex: latex, problem: problem, above: above, strokes: strokes, bar: bar ? true : nil))
         return r.latex
     }
 
@@ -342,7 +343,7 @@ public actor Brain {
         var problem: [String]?
         var mode: HelpMode
     }
-    private struct YoungReadArgs: Encodable { var latex: String; var problem: [String]; var strokes: [BrainStroke]; var bar: Bool? }
+    private struct YoungReadArgs: Encodable { var latex: String; var problem: [String]; var above: [String]; var strokes: [BrainStroke]; var bar: Bool? }
     private struct YoungRead: Decodable { var latex: String }
     private struct ReadVariantsArgs: Encodable { var latex: String; var strokes: [BrainStroke]; var keep: [String] }
     private struct ReadVariants: Decodable { var variants: [String] }

@@ -140,7 +140,7 @@ import { TYPED_COUNT_META, TYPED_ID_META, type TypedLineRef, type TypedSpot, typ
 import type { TypedHost, TypedWriter } from "./typedWriter";
 import { buildPayload, hashPayload } from "./strokePayload";
 import { captureInkCrop } from "./inkCrop";
-import { answerAfterRestatedEnd, leadingSigns, readYoungHand, rightAnswerTo } from "./youngHand";
+import { answerAfterRestatedEnd, leadingSigns, mixedNumberInPlay, readYoungHand, rightAnswerTo } from "./youngHand";
 import { withoutStrays } from "./strays";
 import { barGroups, DIAGRAM_RULES, diagramNear, fractionGroups, labelStack, parseLabelRead, splitInk, strokeLooksDrawn, type Diagram, type DiagramKind, type InkSplit } from "./diagrams";
 import { barDivisionLatex } from "./engine/operationLine";
@@ -2521,7 +2521,10 @@ export class LiveLoop implements LiveController {
     // a nonsense read of her answer that can only have been the right number (`misreadVariants`)
     const problem = arithmetic ? this.arithmeticLines(state) : null;
     const rightAnswer = problem && this.engine ? rightAnswerTo(this.engine, problem) : undefined;
-    return readYoungHand(latex, { arithmetic, signs, rightAnswer });
+    // a fraction whose top runs on is a squashed mixed number only where mixed numbers are in play
+    const above = problem ? this.columnLines(state.line.column).filter((s) => s.latex && s.line.row < state.line.row).map((s) => s.latex) : [];
+    const mixed = problem ? mixedNumberInPlay(problem, above) : false;
+    return readYoungHand(latex, { arithmetic, signs, rightAnswer, mixed });
   }
 
   // ---------------------------------------------------------------- the second reader

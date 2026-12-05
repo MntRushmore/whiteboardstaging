@@ -21,7 +21,7 @@
  */
 import type { AnalyzeContext, HelpMode, LineAnalysis, LiveEngine } from "../contracts";
 import { withoutOperationNotes } from "./annotations";
-import { readVariants } from "../youngHand";
+import { readVariants, rightAnswerTo, squashedMixedReads } from "../youngHand";
 import { parseStacked, stackedAnalysis, workStacked } from "./columnArithmetic";
 import { questionVariable, substituteLatex } from "./systems";
 
@@ -575,11 +575,15 @@ function looksMisread(engine: LiveEngine, latex: string, problem: readonly strin
   // a remainder's `R` (`3 R 2`) is the answer's own letter, not a digit misread
   const end = lastSide(latex.replace(REMAINDER_R, "$1 $2")).replace(/\\(?:text|mathrm|mathbb|mathbf)\s*\{([^{}]*)\}/g, "$1").replace(/\\[a-zA-Z]+/g, " ");
   if (/[a-zA-Z]/.test(end) && /\d/.test(end)) return true;
+  // a fraction whose top runs on that, split, is the right answer (`52/3` for 5⅔), where no mixed
+  // number is in play: her mixed number squashed, or her own wrong improper fraction. Asked about
+  const right = rightAnswerTo(engine, problem);
+  if (right && squashedMixedReads(lastSide(latex)).some((v) => right(v))) return true;
   const read = (end.match(/\d+/g) ?? []).join("");
   if (!read) return false;
-  const right = engine.analyzeLine(`x = ${problem[0]}`, { mode: "feedback" }).solutions?.[0]?.replace(/\s/g, "");
-  if (!right || !/^-?\d+$/.test(right)) return false;
-  const digits = right.replace("-", "");
+  const value = engine.analyzeLine(`x = ${problem[0]}`, { mode: "feedback" }).solutions?.[0]?.replace(/\s/g, "");
+  if (!value || !/^-?\d+$/.test(value)) return false;
+  const digits = value.replace("-", "");
   const [short, long] = read.length < digits.length ? [read, digits] : [digits, read];
   if (long.length - short.length !== 1) return false;
   let i = 0;
