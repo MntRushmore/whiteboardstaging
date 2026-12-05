@@ -453,12 +453,13 @@ function geometry(stroke: InkStroke, i: number, G: number): Geo {
  * beside it, no other long or big stroke (a triangle's side, an axis, a graph's line has those).
  * Writing, not a drawing.
  */
-function slantedFraction(g: Geo, geos: readonly Geo[], G: number): number[] | null {
+function slantedFraction(g: Geo, geos: readonly Geo[], G: number, inLine = false): number[] | null {
   if (g.cls !== "diagonal") return null;
   const [l, r] = g.main.a.x <= g.main.b.x ? [g.main.a, g.main.b] : [g.main.b, g.main.a];
   const run = r.x - l.x;
   if (run <= 0 || l.y <= r.y || (l.y - r.y) / run > Math.tan((40 * Math.PI) / 180)) return null;
-  const near = geos.filter((o) => o.i !== g.i && rectGap(o.b, g.b) <= 2 * G);
+  // in a line, the next fraction's slanted bar may be near too (`risingBar`)
+  const near = geos.filter((o) => o.i !== g.i && rectGap(o.b, g.b) <= 2 * G && !(inLine && risingBar(o)));
   if (near.some((o) => o.cls !== "glyph" && o.cls !== "medium")) return null;
   const glyphs = near.filter((o) => o.cls === "glyph");
   if (glyphs.length < 2) return null;
@@ -479,8 +480,18 @@ function slantedFraction(g: Geo, geos: readonly Geo[], G: number): number[] | nu
   const sides = glyphs.map(side);
   // alone: every glyph near the bar is its top or its bottom — one beside it (a `+`, another
   // fraction) makes it a term of a longer line, which the clusterer keeps whole
-  if (sides.some((v) => Number.isNaN(v) || v === 0) || !sides.includes(-1) || !sides.includes(1) || glyphs.some((o) => pathCrossesSeg(o.path, l, r, 0))) return null;
-  return [g.i, ...glyphs.map((o) => o.i)];
+  // `inLine`: a term of a longer line (glyphs beside it too) — the bar stays writing and the clusterer
+  // joins its top and bottom (`joinTiltedBars`)
+  if (sides.some((v) => Number.isNaN(v) || (v === 0 && !inLine)) || !sides.includes(-1) || !sides.includes(1) || glyphs.some((o) => pathCrossesSeg(o.path, l, r, 0))) return null;
+  return [g.i, ...glyphs.filter((_, k) => sides[k] !== 0).map((o) => o.i)];
+}
+
+/** A long straight diagonal rising to the right, no steeper than 40° (`slantedFraction`'s bar). */
+function risingBar(g: Geo): boolean {
+  if (g.cls !== "diagonal") return false;
+  const [l, r] = g.main.a.x <= g.main.b.x ? [g.main.a, g.main.b] : [g.main.b, g.main.a];
+  const run = r.x - l.x;
+  return run > 0 && l.y > r.y && (l.y - r.y) / run <= Math.tan((40 * Math.PI) / 180);
 }
 
 /** One open curve, big, no closed shape and no straight rule (a rule's arrow has its own barbs): a hand-drawn arrow's shaft. */
@@ -1332,7 +1343,11 @@ function splitParts(strokes: readonly InkStroke[], previous: readonly Diagram[] 
   const nonBig = geos.filter((g) => g.cls === "glyph" || g.cls === "medium");
   const notDiagonal = geos.filter((g) => g.cls !== "diagonal");
   for (const g of geos) {
-    if (g.cls === "diagonal") draw(g, "long diagonal");
+    if (g.cls === "diagonal") {
+      // a fraction's long slanted bar in a longer line (`+` and the next fraction beside it): writing
+      if (slantedFraction(g, geos, G, true)) reasons.set(g.i, "a slanted fraction bar in a line");
+      else draw(g, "long diagonal");
+    }
     else if (g.cls === "big") {
       if (writingEvidence(g, notDiagonal, G)) reasons.set(g.i, "a big stroke round writing (a radical, a box)");
       else draw(g, g.closed ? "big closed shape" : "big curve");
