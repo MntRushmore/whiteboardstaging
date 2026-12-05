@@ -881,7 +881,8 @@ function judgeOne(p: Problem, h: History, latex: string): Judged | null {
     return verdictOf({ verdict: "none", relation: true, step: true, values, math, last: value });
   }
   const lone = loneNumber(last);
-  const solved = lone !== null && !lone.negative && isTheAnswer(p, lone.w) && inSimplestForm(lone.w);
+  // a negative answer at its end solves it too (`5 - 9 = -4`): its signed value is the answer
+  const solved = lone !== null && isTheAnswer(p, lone.negative ? { ...lone.w, value } : lone.w) && inSimplestForm(lone.w);
   return verdictOf({ verdict: "ok", solved, relation: true, step: true, values, math, last: value });
 }
 
