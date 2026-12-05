@@ -60,7 +60,8 @@ public enum ReadCheck {
         if has(#"\\frac\s*\{[^{}]*\}\s*\{\s*0\s*\}"#, line) { return "zero-denominator" }
         // a fraction read without its top: `\bar{2}`, `\overline{3}`, `\frac{}{6}` (`\frac{1}{2} = \frac{3}{6}`
         // re-read `\bar{2}=\bar{6}`, judged 2 = 6 and ringed)
-        if has(#"(?<![\d.]|[\d.]\s)\\(?:bar|overline)\s*\{\s*\d+\s*\}|\\frac\s*\{\s*\}"#, line) { return "lost-numerator" }
+        // (an overline after a bracket is a long division's: `9 )\overline{144}`)
+        if has(#"(?<![\d.)]|[\d.)]\s)\\(?:bar|overline)\s*\{\s*\d+\s*\}|\\frac\s*\{\s*\}"#, line) { return "lost-numerator" }
         let sides = mathOnly(line).trimmingCharacters(in: .whitespaces).split(separator: "=", omittingEmptySubsequences: false)
         if sides.count == 2, !has(#"<|>|\\(?:le|ge|leq|geq|neq|ne|approx)(?![a-zA-Z])"#, line) {
             let a = sides[0].trimmingCharacters(in: .whitespaces), b = sides[1].trimmingCharacters(in: .whitespaces)

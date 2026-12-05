@@ -71,6 +71,9 @@ struct ChainTests {
         #expect(ReadCheck.suspicious("\\overline{2}=\\frac{}{6}", others: []) == "lost-numerator")
         #expect(ReadCheck.suspicious("0.\\overline{3}=\\frac{1}{3}", others: []) == nil)
         #expect(ReadCheck.suspicious("0.1\\overline{6}", others: []) == nil)
+        // nor is a long division's bracket over its dividend
+        #expect(ReadCheck.suspicious("7 )\\overline{105}", others: []) == nil)
+        #expect(ReadCheck.suspicious("7)\\overline{105}", others: []) == nil)
         // the second reader's `\bar{2}=\bar{6}` for Mathpix's `\overline{2}=\frac{}{6}` is not taken
         #expect(ReadCheck.candidate(mathpix: "\\overline{2}=\\frac{}{6}", reread: "\\bar{2}=\\bar{6}", others: []) == nil)
     }
