@@ -9,6 +9,8 @@ import { clusterLines, isEqualsPair, medianStrokeHeight, unionRects } from "../s
 import { answerAfterRestatedEnd, inkLeadsWithMinus, isSignsOnly, isSpeckLine, isTickStroke, leadingSigns, misreadVariants, ownTicks, readVariants, readYoungHand, rightAnswerTo } from "../youngHand";
 import { negativeAnswers, PHOTO_HEADS, youngGlyphs, youngInk, youngLine, type Pt } from "../__fixtures__/youngInk";
 import { CORPUS } from "@/__eval__/corpus";
+import { tidyReaderLatex } from "../engine/spacing";
+import { judgeLineOf } from "../../brain/index";
 
 const ARITHMETIC = { arithmetic: true };
 const ANYWHERE = { arithmetic: false };
@@ -155,11 +157,13 @@ describe("readYoungHand: a wobbly `=` as Mathpix reads it", () => {
     }
   });
 
-  it("leaves every line of the eval corpus as it is (algebra, geometry, trigonometry, calculus, statistics …)", () => {
+  it("leaves every line of the eval corpus as it is (algebra, geometry, trigonometry, calculus, statistics …), its spacing commands aside", () => {
     const changed: string[] = [];
+    // `\,` and the like are spaces (`tidyReaderLatex`): a line differing only in them is as it was
+    const same = (a: string, b: string) => a === b || a.replace(/\s+/g, "") === tidyReaderLatex(b).replace(/\s+/g, "");
     for (const p of CORPUS) {
       const arithmetic = p.lines.every((l) => !/[a-zA-Z\\]/.test(l.replace(/\\(?:frac|dfrac|times|div|cdot|left|right)/g, "")) && /\d/.test(l));
-      for (const l of p.lines) if (readYoungHand(l, { arithmetic }) !== l) changed.push(`${p.id}: ${l}`);
+      for (const l of p.lines) if (!same(readYoungHand(l, { arithmetic }), l)) changed.push(`${p.id}: ${l}`);
     }
     expect(changed).toEqual([]);
   });
@@ -552,5 +556,56 @@ describe("v1.0: junk after a line a child wrote", () => {
     expect(readYoungHand("3 x=12-4 \\leftarrow", { arithmetic: false })).toBe("3 x=12-4");
     // nothing but the note's own relation-less side: left as read
     expect(readYoungHand("12-4 \\Longleftarrow 8", { arithmetic: false })).toBe("12-4 \\Longleftarrow 8");
+  });
+});
+
+describe("the same line, however the reader spells it (made-up sums)", () => {
+  let engine: LiveEngine;
+  beforeAll(async () => {
+    engine = await getEngine();
+  });
+  const judged = (problem: string, read: string, above: string[] = []) => {
+    const original = engine.analyzeLine(problem, { mode: "feedback" });
+    const latex = readYoungHand(read, { arithmetic: !/[a-zA-Z]/.test(problem.replace(/\\(?:frac|times|div|cdot)/g, "")), rightAnswer: rightAnswerTo(engine, [problem]) });
+    return judgeLineOf({ latex, problem: [problem], above, context: { original, previous: original } }).verdict;
+  };
+
+  it("thin spaces round an answer's `=` are spaces: a right answer is never a mismatch", () => {
+    for (const read of ["= 53", "\\,=\\, 53", "\\, = 53", "=\\,53", "\\;=\\;53", "\\ = 53"]) expect(judged("7 \\times 7 + 4", read), read).toBe("ok");
+    expect(judged("7 \\times 7 + 4", "\\,=\\, 52")).toBe("mismatch");
+    expect(tidyReaderLatex("1\\,250 + 3")).toBe("1250 + 3");
+    expect(tidyReaderLatex("\\begin{array}{r} 12 \\\\ 30 \\end{array}")).toBe("\\begin{array}{r} 12 \\\\ 30 \\end{array}");
+  });
+
+  it("one row read as an array is that row", () => {
+    expect(readYoungHand("\\begin{array}{l} x=6 \\end{array}", ANYWHERE)).toBe("x=6");
+    expect(readYoungHand("\\begin{aligned} 2 x &=12 \\end{aligned}", ANYWHERE)).toBe("2 x =12");
+    // two rows stay two rows
+    const rows = "\\begin{array}{l} 2 x=12 \\\\ x=6 \\end{array}";
+    expect(readYoungHand(rows, ANYWHERE)).toBe(rows);
+  });
+
+  it("`\\frac36` is `\\frac{3}{6}`", () => {
+    expect(judged("\\frac{1}{3} + \\frac{1}{6}", "\\frac36")).toBe(judged("\\frac{1}{3} + \\frac{1}{6}", "\\frac{3}{6}"));
+    expect(tidyReaderLatex("\\dfrac47 + 1")).toBe("\\dfrac{4}{7} + 1");
+  });
+
+  it("a fraction misread is taken for the right answer it can only have been — never for a wrong one", () => {
+    const right = rightAnswerTo(engine, ["1\\frac{1}{4} + 3\\frac{1}{2}"]);
+    const ctx = { arithmetic: true, rightAnswer: right };
+    // a mixed number's whole run into its fraction, or written with a slash
+    expect(readYoungHand("43/4", ctx)).toBe("4\\frac{3}{4}");
+    expect(readYoungHand("\\frac{43}{4}", ctx)).toBe("4\\frac{3}{4}");
+    expect(readYoungHand("4 3/4", ctx)).toBe("4\\frac{3}{4}");
+    // a wrong answer stays as it was read
+    expect(readYoungHand("42/4", ctx)).toBe("42/4");
+    expect(readYoungHand("4 2/4", ctx)).toBe("4 2/4");
+    // a stacked fraction read as two rows, its bar a rule or a minus; a letter for a digit
+    const half = { arithmetic: true, rightAnswer: rightAnswerTo(engine, ["\\frac{1}{4} + \\frac{3}{8}"]) };
+    expect(readYoungHand("\\begin{array}{c} 5 \\\\ \\hline 8 \\end{array}", half)).toBe("\\frac{5}{8}");
+    expect(readYoungHand("\\begin{array}{c} 5 \\\\ - \\\\ 8 \\end{array}", half)).toBe("\\frac{5}{8}");
+    expect(readYoungHand("\\frac{S}{8}", half)).toBe("\\frac{5}{8}");
+    expect(readYoungHand("\\begin{array}{c} 3 \\\\ \\hline 8 \\end{array}", half)).toBe("\\begin{array}{c} 3 \\\\ \\hline 8 \\end{array}");
+    expect(misreadVariants("\\begin{array}{l} 5 \\\\ 8 \\end{array}")).toEqual([]);
   });
 });

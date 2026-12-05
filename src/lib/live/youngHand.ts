@@ -31,6 +31,7 @@
  */
 
 import type { InkStroke, LiveEngine, Rect } from "./contracts";
+import { tidyReaderLatex } from "./engine/spacing";
 import { isDotStroke, isLevelBar, strokeLength } from "./strokeClusters";
 
 export interface YoungReadContext {
@@ -145,8 +146,8 @@ function numbersOnly(latex: string): boolean {
 
 const tidy = (s: string) => s.replace(/=(?:\s*=)+/g, "=").replace(/\s+/g, " ").trim();
 
-/** A number as a young student writes an answer: `14`, `-3`, `2.5`, `\frac{3}{4}`, `3/4`. */
-const ANSWER_NUMBER = /^\s*-?\s*(?:\d+(?:\.\d+)?|\\frac\s*\{\s*\d+\s*\}\s*\{\s*\d+\s*\}|\d+\s*\/\s*\d+)\s*$/;
+/** A number as a young student writes an answer: `14`, `-3`, `2.5`, `\frac{3}{4}`, `3/4`, `3\frac{5}{6}`. */
+const ANSWER_NUMBER = /^\s*-?\s*(?:\d+(?:\.\d+)?|(?:\d+\s*)?\\frac\s*\{\s*\d+\s*\}\s*\{\s*\d+\s*\}|\d+\s*\/\s*\d+)\s*$/;
 
 /** LaTeX with its spacing, braces and sizing taken out, to compare two writings of one sum. */
 const squash = (s: string) => s.replace(/\\(?:left|right)(?![a-zA-Z])|\\[,;:! ]|[{}\s]/g, "").replace(/\\cdot|\\times/g, "×");
@@ -298,7 +299,8 @@ const THOUSANDS_RE = /^\d{1,3}(?:,\d{3})+$/;
  *    of the pen) read as a comma — `9108`, `908`;
  *  - a spaced tail of a stroke or two after the number (`-4 \quad-`, `27 \quad ,`): her own tick
  *    or a stray, read into the answer — the number alone; so is a trailing `=` (`=30=`);
- *  - a letter a digit looks like, alone or in the number (`=\mathbb{G}` for `= 9`, `=b5` for `= 65`).
+ *  - a letter a digit looks like, alone or in the number (`=\mathbb{G}` for `= 9`, `=b5` for `= 65`);
+ *  - a fraction misread (`fractionMisreads`: a mixed number's whole run into it, its bar a rule).
  * Plain numbers only (`ANSWER_NUMBER`); empty when nothing applies.
  */
 export function misreadVariants(read: string): string[] {
@@ -326,7 +328,39 @@ export function misreadVariants(read: string): string[] {
   // dots after it (`10 . \cdot`): a jaggy mouse's tap or two after her answer — the number alone
   const dots = /^(-?\s*\d+(?:\.\d+)?)\s*(?:(?:\.|\\c?dots?|\\ldots)\s*){1,3}$/.exec(body);
   if (dots) out.add(lead + dots[1].trim());
+  for (const v of fractionMisreads(body)) out.add(lead + v);
   return [...out].filter((v) => v !== read && ANSWER_NUMBER.test(v.slice(lead.length)));
+}
+
+/**
+ * What a misread of a young student's fraction may have been (only ever taken when it is right, as
+ * every `misreadVariants`):
+ *  - a mixed number with its whole run into the fraction (`35/6`, `\frac{35}{6}` for `3\frac{5}{6}`):
+ *    the gap between the whole and the fraction is lost — each split of the top's digits;
+ *  - a mixed number with a slash (`3 5/6`), which the engine reads as a product;
+ *  - a stacked fraction read as two rows with its bar a rule or a minus between them
+ *    (`\begin{array}{c} 5 \\ \hline 6 \end{array}`);
+ *  - a letter a digit looks like in its top or bottom (`\frac{S}{6}`).
+ */
+function fractionMisreads(body: string): string[] {
+  const out: string[] = [];
+  const parts = /^(?:\\[dt]?frac\s*\{\s*(\d{2,4})\s*\}\s*\{\s*(\d+)\s*\}|(\d{2,4})\s*\/\s*(\d+))$/.exec(body);
+  if (parts) {
+    const top = parts[1] ?? parts[3];
+    const bottom = parts[2] ?? parts[4];
+    for (let k = 1; k < top.length; k++) if (top[k] !== "0") out.push(`${top.slice(0, k)}\\frac{${top.slice(k)}}{${bottom}}`);
+  }
+  const slashed = /^(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(body);
+  if (slashed) out.push(`${slashed[1]}\\frac{${slashed[2]}}{${slashed[3]}}`);
+  const stacked = /^\\begin\s*\{array\}\s*(?:\{[^{}]*\})?\s*(\d+)\s*\\\\\s*(?:\\hline|-\s*\\\\)\s*(\d+)\s*\\end\s*\{array\}$/.exec(body);
+  if (stacked) out.push(`\\frac{${stacked[1]}}{${stacked[2]}}`);
+  const lettered = /^\\[dt]?frac\s*\{\s*([\dA-Za-z]+)\s*\}\s*\{\s*([\dA-Za-z]+)\s*\}$/.exec(body);
+  const digits = (t: string) => ([...t].every((c) => /\d/.test(c) || c in LOOKALIKE_DIGITS) ? [...t].map((c) => LOOKALIKE_DIGITS[c] ?? c).join("") : null);
+  if (lettered && /[A-Za-z]/.test(lettered[1] + lettered[2])) {
+    const [t, b] = [digits(lettered[1]), digits(lettered[2])];
+    if (t && b) out.push(`\\frac{${t}}{${b}}`);
+  }
+  return out;
 }
 
 /**
@@ -504,9 +538,23 @@ function numbersIn(latex: string): string[] {
 }
 
 /** The line as a young student meant it (see the file comment); unchanged when nothing applies. */
+/**
+ * One row read as an array (`\begin{array}{l} x=4 \end{array}`, `\begin{aligned} … \end{aligned}`, no
+ * row break in it): the row. The same line came back plain or so wrapped, and wrapped it was unknown,
+ * a "?" on right work.
+ */
+const ONE_ROW_RE = /^\s*\\begin\s*\{(array|aligned|gathered)\}(?:\s*\{[^{}]*\})?([^]*?)\\end\s*\{\1\}\s*$/;
+function oneRowOf(latex: string): string {
+  const m = ONE_ROW_RE.exec(latex);
+  // (an array's columns stay: `-3 & -3` is an operation under each side)
+  if (!m || /\\\\|\\hline|\\begin/.test(m[2]) || (m[1] === "array" && m[2].includes("&"))) return latex;
+  return m[2].replace(/&/g, " ").trim();
+}
+
 export function readYoungHand(latex: string, ctx: YoungReadContext): string {
   // her numbers read as words, her long division's bracket read as words and a fraction
-  let s = bracketOfRead(mathsOfText(latex)).replace(/⌣/g, "\\smile ").replace(/⌢/g, "\\frown ");
+  // (a reader's spacing commands are spaces, `\,=\, 47` is `= 47`; one row read as an array is that row)
+  let s = bracketOfRead(mathsOfText(oneRowOf(tidyReaderLatex(latex)))).replace(/⌣/g, "\\smile ").replace(/⌢/g, "\\frown ");
   // a letter written low after a number, read as its subscript (`7_{x}`: `NUMBER_SUBSCRIPT_RE`)
   s = s.replace(NUMBER_SUBSCRIPT_RE, (_m, n: string, a?: string, b?: string) => `${n} ${a ?? b}`);
   // a plus written high, read as an exponent with a term after it (`4 x^{+} 3=11`), and her `x` read
