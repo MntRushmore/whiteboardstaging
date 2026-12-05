@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { InkStroke } from "../contracts";
 import { clusterLines } from "../strokeClusters";
 import { handRow, toInkStrokes } from "../__fixtures__/strokes";
+import { handInk, VARIANTS } from "@/__eval__/handwriting";
 
 /**
  * Steps written close under each other, as children write them (the real-ink bench): a bar reaches
@@ -53,5 +54,50 @@ describe("steps written close under each other", () => {
   it("a fraction minus a fraction is still one line", () => {
     const a = row("\\frac{3}{4} - \\frac{1}{8}", 100, 8);
     expect(clusterLines(a)).toHaveLength(1);
+  });
+});
+
+describe("fractions as children draw them (Training bench and real-ink bench, re-drawn)", () => {
+  const seeds = Array.from({ length: 40 }, (_, i) => i + 1);
+  const hand = (latex: string, variant: (typeof VARIANTS)[number], seed: number) => handInk(latex, { ...variant, seed }).strokes;
+
+  it("a fraction bar a little shorter than a digit, with a `+` or `×` beside it, is still a fraction bar (steep hand)", () => {
+    const steep = VARIANTS.find((v) => v.name === "steep")!;
+    for (const latex of ["\\frac{3}{6} + \\frac{2}{6}", "\\frac{7}{3} + \\frac{3}{2}", "\\frac{3}{4} \\times \\frac{2}{3}"]) {
+      const split = seeds.filter((seed) => clusterLines(hand(latex, steep, seed)).length !== 1);
+      expect(split, latex).toEqual([]);
+    }
+  });
+
+  it("an `8` drawn as two loops, one on the other, is one glyph: a lone `8`, `88`, and an `8` under a bar", () => {
+    for (const variant of VARIANTS) {
+      for (const latex of ["8", "88", "80"]) expect(seeds.filter((seed) => clusterLines(hand(latex, variant, seed)).length !== 1), `${latex} (${variant.name})`).toEqual([]);
+    }
+    for (const variant of VARIANTS.filter((v) => v.name === "clean" || v.name === "slanted")) {
+      for (const latex of ["\\frac{1}{8}", "\\frac{8}{9}", "\\frac{3}{8} + \\frac{4}{8}"]) {
+        expect(seeds.filter((seed) => clusterLines(hand(latex, variant, seed)).length !== 1), `${latex} (${variant.name})`).toEqual([]);
+      }
+    }
+  });
+
+  it("a row of zeros written right under another stays its own line", () => {
+    const a = row("100 + 100", 100, 3);
+    const b = row("200 + 300", bottomOf(a) + 10, 4);
+    const lines = clusterLines([...a, ...b]);
+    expect(holds(lines, a)).toBe(true);
+    expect(holds(lines, b)).toBe(true);
+  });
+
+  it("a fraction bar drawn tilted (rising to the right), its top over its left part and its bottom under its right part, joins both", () => {
+    // `\frac{3}{6} + \frac{5}{6}` with short tilted bars, as one child draws every bar
+    const frac = (top: string, bottom: string, x: number) => {
+      const t = toInkStrokes(handRow(top, x + 34, 70, 80, 5));
+      const bar = line(`shape:tilt${x}`, { x, y: 152 }, { x: x + 78, y: 108 });
+      const b = toInkStrokes(handRow(bottom, x + 74, 146, 80, 6));
+      return [...t, bar, ...b];
+    };
+    const plus = toInkStrokes(handRow("+", 228, 85, 80, 7));
+    const ink = [...frac("3", "6", 100), ...plus, ...frac("5", "6", 270)];
+    expect(clusterLines(ink)).toHaveLength(1);
   });
 });

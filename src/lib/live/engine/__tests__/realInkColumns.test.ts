@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { LiveEngine } from "../../contracts";
 import { getEngine } from "..";
-import { youngReadOf } from "@/lib/brain";
+import { analyzeLine, judgeLineOf, youngReadOf } from "@/lib/brain";
 import { judgeColumn, simplestForm } from "../columnWork";
 
 /**
@@ -82,6 +82,26 @@ describe("a page answered by its form (the engine solves equations only)", () =>
     expect(marks({ problem: ["C = 2\\pi \\cdot 5"], lines: ["C = 10\\pi"] })).toEqual(["ok+solved"]);
   });
 
+  it("the tutor's own simplify problem is answered by its simplest form, even as the first line", () => {
+    // as the iPad judges a line: the tutor's problem is the column's original, whatever its kind
+    const posed = (problem: string, lines: string[]) => {
+      const original = analyzeLine({ latex: problem });
+      return lines.map((latex, i) => {
+        const a = judgeLineOf({ latex, problem: [problem], above: lines.slice(0, i), posed: true, context: { original, previous: original } });
+        return `${a.verdict}${a.solved ? "+solved" : ""}`;
+      });
+    };
+    expect(posed("4(x + 2) - 3x", ["x + 8"])).toEqual(["ok+solved"]);
+    expect(posed("4(x + 2) - 3x", ["4x + 8 - 3x = x + 8"])).toEqual(["ok+solved"]);
+    expect(posed("\\sqrt{18}", ["3\\sqrt{2}"])).toEqual(["ok+solved"]);
+    // a step on the way, a chain that agrees with itself and not with the problem, a root not simplest
+    expect(posed("4(x + 2) - 3x", ["4x + 8 - 3x"])).toEqual(["ok"]);
+    expect(posed("4(x + 2) - 3x", ["4x + 2 - 3x = x + 2"])[0]).not.toBe("ok+solved");
+    expect(posed("\\sqrt{72}", ["2\\sqrt{18}"])).toEqual(["ok"]);
+    // nothing to simplify (a factorising problem): copying it out is no answer
+    expect(posed("x^{2} + 5x + 6", ["x^{2} + 5x + 6"])[0]).not.toBe("ok+solved");
+  });
+
   it("never a step on the way, nor a side sum under an equation", () => {
     expect(marks({ problem: ["2x + 3 = 11"], lines: ["2x = 8"] })).toEqual(["ok"]);
     expect(simplestForm("5 * x + 25 - 2 * x")).toBe(false);
@@ -126,6 +146,11 @@ describe("an arithmetic answer wrong the way a misread is", () => {
     expect(flag({ problem: ["7 \\times 2"], lines: ["4"] })).toEqual([true]);
     expect(flag({ problem: ["58 + 7"], lines: ["=b5"] })).toEqual([true]);
     expect(flag({ problem: ["7 \\times 2"], lines: ["= 104"] })).toEqual([true]);
+  });
+
+  it("a remainder's letter is the answer's own, not a misread: a wrong remainder is a slip", () => {
+    expect(flag({ problem: ["23 \\div 4"], lines: ["5 R 2"] })).toEqual([false]);
+    expect(marks({ problem: ["23 \\div 4"], lines: ["5 R 2"] })).toEqual(["mismatch"]);
   });
 
   it("a slip that is a slip stays one", () => {

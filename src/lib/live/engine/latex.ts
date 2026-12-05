@@ -15,6 +15,7 @@
  */
 
 import { ANGLE_PREFIX, ARC_COMMANDS, ARC_PREFIX, markGeometry, readName, TRIANGLE_PREFIX } from "./geometryNotation";
+import { tidyReaderLatex } from "./spacing";
 
 export class UnsupportedLatex extends Error {
   constructor(message: string) {
@@ -164,9 +165,9 @@ const NOT_UNITS_AS_WORDS = new Set(["in", "at", "as", "an", "be", "by", "do", "i
 const PM_PLUS = "⊕";
 const PM_MINUS = "⊖";
 
-/** Strips wrappers that do not change meaning ($, \displaystyle, \boxed{}, line breaks). */
+/** Strips wrappers that do not change meaning ($, \displaystyle, \boxed{}, line breaks, thin spaces, `\frac36`). */
 export function preprocessLatex(latex: string): string {
-  let s = latex.replace(/\r?\n/g, " ").trim();
+  let s = tidyReaderLatex(latex.replace(/\r?\n/g, " ")).trim();
   s = s.replace(/^\$+|\$+$/g, "");
   s = s.replace(/\\\(|\\\)|\\\[|\\\]/g, (m) => (m === "\\[" || m === "\\]" ? "" : ""));
   s = s.replace(/\\displaystyle|\\textstyle|\\nonumber|\\notag|\\limits|\\nolimits/g, " ");

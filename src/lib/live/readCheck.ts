@@ -186,7 +186,8 @@ export function suspiciousRead(latex: string, others: readonly string[] = []): R
   }
   if (/\\frac\s*\{[^{}]*\}\s*\{\s*0\s*\}/.test(line)) return "zero-denominator";
   if (/(?<![\d.])0\s*\+\s*[a-zA-Z(]|[a-zA-Z)]\s*[+-]\s*0(?![\d.])/.test(bare)) return "zero-term";
-  if (/(?<![\d.]\s?)\\(?:bar|overline)\s*\{\s*\d+\s*\}|\\frac\s*\{\s*\}/.test(line)) return "lost-numerator";
+  // (an overline after a bracket is a long division's: `9 )\overline{144}`)
+  if (/(?<![\d.)]\s?)\\(?:bar|overline)\s*\{\s*\d+\s*\}|\\frac\s*\{\s*\}/.test(line)) return "lost-numerator";
 
   const sides = equationSides(line);
   if (sides && PLAIN_NUMBER.test(sides[0]) && PLAIN_NUMBER.test(sides[1]) && Number(sides[0]) !== Number(sides[1])) {

@@ -322,6 +322,12 @@ describe("a wrong step gets no tick, and never shields the wrong answer after it
     expect(column("18 \\times 7", ["-70"])).toEqual([NONE]);
   });
 
+  it("a right sum ending in a negative answer solves it, and the wrong sign there is still ringed", () => {
+    expect(column("3 - 8", ["3 - 8 = -5"])).toEqual([SOLVED]);
+    expect(column("-6 + 2", ["-6 + 2 = -4"])).toEqual([SOLVED]);
+    expect(column("3 - 8", ["3 - 8 = 5"])).toEqual([RING]);
+  });
+
   it("a decimal product's point lost or moved is a wrong answer, not a step", () => {
     const wrong: Array<[string, string]> = [
       ["0.3 \\times 0.2", "0.6"],

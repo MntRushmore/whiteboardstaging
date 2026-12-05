@@ -60,6 +60,21 @@ export const CLUSTER_RULES = {
   /** ...or this short, with its numerator and denominator close over and under it (`isShortFractionBar`) */
   shortBarMinFactor: 0.6,
   shortBarReachFactor: 0.7,
+  /** a closed loop ends within this share of its size of where it began (`isClosedLoop`) */
+  loopCloseFactor: 0.35,
+  /** a snowman `8`'s loops (`isFigureEight`): at most this share of the smaller loop's height apart, or crossing by this */
+  eightTouchFactor: 0.35,
+  eightOverlapFactor: 0.35,
+  eightOffsetFactor: 0.55,
+  /** a tilted fraction bar (`joinTiltedBars`): rising this many degrees, at least this many medians long, this straight */
+  tiltedBarMinDeg: 12,
+  tiltedBarMaxDeg: 40,
+  tiltedBarMinRunFactor: 1,
+  tiltedBarStraightness: 1.2,
+  /** ...joining glyphs within this many medians over or under it */
+  tiltedBarReachFactor: 1.2,
+  /** a sign's stroke beside a short bar (`isSignStroke`: a `+`'s upright, a `×`'s stroke) is at most this many medians tall */
+  signMaxHeightFactor: 0.8,
   barReachFactor: 1.5,
   barCoverRatio: 0.5,
   /** an overline: what it covers is within this many medians under it, and nothing this close above (`isOverlineBar`) */
@@ -277,8 +292,9 @@ function isShortFractionBar(bar: Rect, strokes: readonly InkStroke[], medianH: n
   for (const s of strokes) {
     const b = s.bounds;
     if (b === bar || isFlat(b, medianH) || b.h < 0.3 * medianH) continue;
-    // something level with it, beside it: a minus in a row
-    if (b.y <= cy && b.y + b.h >= cy && gap1d(bar.x, bar.x + bar.w, b.x, b.x + b.w) <= 1.2 * medianH) return false;
+    // something level with it, beside it: a minus in a row — unless it is a sign's stroke (the upright
+    // of a `+` or a stroke of a `×` between two fractions: `\frac{3}{6} + \frac{2}{6}` in a steep hand)
+    if (b.y <= cy && b.y + b.h >= cy && gap1d(bar.x, bar.x + bar.w, b.x, b.x + b.w) <= 1.2 * medianH && !isSignStroke(b, bar, strokes, medianH)) return false;
     if (!barCovers(bar, b, medianH)) continue;
     const gap = gap1d(bar.y, bar.y + bar.h, b.y, b.y + b.h);
     if (gap > R.shortBarReachFactor * medianH) continue;
@@ -286,6 +302,23 @@ function isShortFractionBar(bar: Rect, strokes: readonly InkStroke[], medianH: n
     else under = true;
   }
   return over && under;
+}
+
+/**
+ * A stroke of an operation sign, not a number: shorter than the hand's glyphs (`signMaxHeightFactor`)
+ * and crossed through its middle by another stroke (a `+`'s bar across its upright, the other stroke
+ * of a `×`). A digit beside a minus (`-5`, `x - 1`) is a glyph's full height. `bar` is never the
+ * crossing stroke.
+ */
+function isSignStroke(b: Rect, bar: Rect, strokes: readonly InkStroke[], medianH: number): boolean {
+  if (b.h > CLUSTER_RULES.signMaxHeightFactor * medianH) return false;
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  return strokes.some((s) => {
+    const o = s.bounds;
+    if (o === b || o === bar || o.h < 0.15 * medianH && o.w < 0.15 * medianH) return false;
+    return o.x <= cx && o.x + o.w >= cx && o.y <= cy + 0.25 * b.h && o.y + o.h >= cy - 0.25 * b.h && o.w >= 0.5 * b.w;
+  });
 }
 
 /**
@@ -507,6 +540,8 @@ export function clusterStrokeGroups(strokes: InkStroke[]): number[][] {
     }
   }
   joinEqualsPairs(uf, strokes, raw, order);
+  joinEightLoops(uf, strokes);
+  joinTiltedBars(uf, strokes, medianH);
   mergeClusters(uf, raw, medianH);
   joinLoneExponents(uf, raw, medianH);
   const groups = new Map<number, number[]>();
@@ -517,6 +552,121 @@ export function clusterStrokeGroups(strokes: InkStroke[]): number[][] {
     else groups.set(root, [i]);
   }
   return [...groups.values()];
+}
+
+/** A stroke that ends about where it began (an `o`, a `0`, one loop of an `8`). */
+function isClosedLoop(s: InkStroke): boolean {
+  const seg = s.segments.find((g) => g.length > 2);
+  if (!seg || s.segments.length !== 1) return false;
+  const a = seg[0];
+  const b = seg[seg.length - 1];
+  return Math.hypot(a.x - b.x, a.y - b.y) <= CLUSTER_RULES.loopCloseFactor * Math.max(s.bounds.w, s.bounds.h);
+}
+
+/**
+ * The two loops of an `8` drawn one on top of the other (a snowman `8`, as many children draw it): two
+ * closed loops of about one width (within 2x), one over the other with their middles in line, the
+ * bottom of one touching the top of the other (`eightTouchFactor` of the smaller loop's height, or
+ * crossing it by at most `eightOverlapFactor`), their middles within `eightOffsetFactor` of the wider's
+ * width, each about as tall as it is wide. With nothing else in the line to size the hand by, the
+ * loops were two lines, "?" on a lone `8` (every hand of the Training bench's `8`, and an `8` under
+ * a fraction bar).
+ */
+export function isFigureEight(p: InkStroke, q: InkStroke): boolean {
+  const R = CLUSTER_RULES;
+  const [top, bottom] = p.bounds.y + p.bounds.h / 2 <= q.bounds.y + q.bounds.h / 2 ? [p.bounds, q.bounds] : [q.bounds, p.bounds];
+  if (top.w <= 0 || bottom.w <= 0 || top.h <= 0 || bottom.h <= 0) return false;
+  const ratio = top.w / bottom.w;
+  if (ratio < 0.5 || ratio > 2) return false;
+  for (const r of [top, bottom]) if (r.h / r.w < 0.45 || r.h / r.w > 1.8) return false;
+  const wider = Math.max(top.w, bottom.w);
+  if (Math.abs(top.x + top.w / 2 - (bottom.x + bottom.w / 2)) > R.eightOffsetFactor * wider) return false;
+  const smallerH = Math.min(top.h, bottom.h);
+  const gap = bottom.y - (top.y + top.h);
+  if (gap > R.eightTouchFactor * smallerH || -gap > R.eightOverlapFactor * smallerH) return false;
+  return isClosedLoop(p) && isClosedLoop(q);
+}
+
+/**
+ * A cluster of nothing but loops (a loop on its own, or the top loops of `88`) joins the cluster
+ * holding the loops it is the other half of (`isFigureEight`). An `8` inside a line already joins its
+ * row; a `0` written over a `0` of the row under it is in a cluster with its row-mates, a digit or a
+ * sign among them, so two rows never join through their zeros.
+ */
+function joinEightLoops(uf: UnionFind, strokes: readonly InkStroke[]): void {
+  const closed = strokes.map(isClosedLoop);
+  if (closed.filter(Boolean).length < 2) return;
+  const loopOnly = new Map<number, boolean>();
+  strokes.forEach((_, i) => loopOnly.set(uf.find(i), (loopOnly.get(uf.find(i)) ?? true) && closed[i]));
+  const loops = strokes.flatMap((_, i) => (closed[i] ? [i] : []));
+  for (const i of loops) {
+    if (!loopOnly.get(uf.find(i))) continue;
+    const j = loops.find((k) => uf.find(k) !== uf.find(i) && isFigureEight(strokes[i], strokes[k]));
+    if (j !== undefined) uf.union(i, j);
+  }
+}
+
+/**
+ * A fraction bar drawn tilted, rising to the right (`tiltedBarMinDeg`–`tiltedBarMaxDeg`), as some
+ * children draw every bar: the numerator over its left part, the denominator under its right part,
+ * and the bar's box no help (a 30° bar is too tall for `isFlat`, and the denominator, under its low
+ * right end, is a row below the numerator). Real-ink bench: such fractions in a sum were cut in two,
+ * the denominator a line of its own. The bar must be straight, at least a glyph long, with a glyph
+ * over its left part and one under its right part, each within `tiltedBarReachFactor` medians of it,
+ * and cross no glyph near it (a line struck through a row crosses its glyphs). It joins the glyphs
+ * over and under it. A `/` between two numbers is steeper; a level bar is `isFractionBar`'s.
+ */
+function joinTiltedBars(uf: UnionFind, strokes: readonly InkStroke[], medianH: number): void {
+  const R = CLUSTER_RULES;
+  for (let i = 0; i < strokes.length; i++) {
+    const bar = tiltedBarLine(strokes[i], medianH);
+    if (!bar) continue;
+    const { l, r } = bar;
+    const run = r.x - l.x;
+    const reach = R.tiltedBarReachFactor * medianH;
+    const over: number[] = [];
+    const under: number[] = [];
+    let crossed = false;
+    strokes.forEach((s, j) => {
+      if (j === i || crossed) return;
+      const b = s.bounds;
+      if (b.h < 0.3 * medianH && b.w < 0.3 * medianH) return;
+      const cx = b.x + b.w / 2;
+      if (cx < l.x - 0.3 * medianH || cx > r.x + 0.3 * medianH) return;
+      // each point's height over (-) or under (+) the bar's line
+      const sides = s.segments.flat().map((p) => p.y - (l.y + ((Math.min(r.x, Math.max(l.x, p.x)) - l.x) / run) * (r.y - l.y)));
+      const lo = Math.min(...sides);
+      const hi = Math.max(...sides);
+      if (lo > reach || hi < -reach) return;
+      const tol = 0.12 * medianH;
+      if (lo < -tol && hi > tol) {
+        crossed = true;
+        return;
+      }
+      const t = (cx - l.x) / run;
+      if (hi <= tol && t <= 0.7) over.push(j);
+      else if (lo >= -tol && t >= 0.3) under.push(j);
+    });
+    if (crossed || over.length === 0 || under.length === 0) continue;
+    for (const j of [...over, ...under]) uf.union(i, j);
+  }
+}
+
+/** A stroke that is a tilted fraction bar's line (`joinTiltedBars`): its low left end and high right end, or null. */
+function tiltedBarLine(s: InkStroke, medianH: number): { l: { x: number; y: number }; r: { x: number; y: number } } | null {
+  const R = CLUSTER_RULES;
+  const pts = s.segments.length === 1 ? s.segments[0] : null;
+  if (!pts || pts.length < 2) return null;
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  const [l, r] = a.x <= b.x ? [a, b] : [b, a];
+  const run = r.x - l.x;
+  const rise = l.y - r.y;
+  if (run < R.tiltedBarMinRunFactor * medianH || rise <= 0) return null;
+  const deg = (Math.atan2(rise, run) * 180) / Math.PI;
+  if (deg < R.tiltedBarMinDeg || deg > R.tiltedBarMaxDeg) return null;
+  // straight: the pen went little further than end to end
+  return strokeLength(s) <= R.tiltedBarStraightness * Math.hypot(run, rise) ? { l, r } : null;
 }
 
 /**
